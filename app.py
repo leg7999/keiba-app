@@ -1,10 +1,12 @@
 import base64
+import io
 import itertools
 import json
 import re
 from pathlib import Path
 import numpy as np
 import pandas as pd
+from PIL import Image
 import streamlit as st
 
 DATA_PATH = Path("race_data.csv")
@@ -14,7 +16,7 @@ BETS_PATH = Path("virtual_bets.json")
 BANNER_HORSE_PATH = Path("S__5603334.jpg")
 
 SITE_TITLE = "人生を豊かに"
-OWNER_PASSWORD = "owner"
+OWNER_PASSWORD = "hiroki"
 MARK_OPTIONS = ["無印", "◎", "○", "▲", "△", "★"]
 BET_TYPES = ["単勝", "複勝", "馬連", "ワイド", "3連複"]
 MAIN_PAGES = ["予想", "お馬さん", "もし買っていたら...", "今週の川田さん"]
@@ -72,16 +74,12 @@ st.markdown(
         color: #d8ebe2;
         margin-top: 6px;
     }
-    .hero-horse-img {
-        height: 88px;
+    .hero-horse-line {
+        height: 92px;
         width: auto;
-        max-width: 210px;
+        max-width: 240px;
         object-fit: contain;
-        background: #ffffff;
-        padding: 4px 8px;
-        border-radius: 10px;
-        border: 2px solid #d4af37;
-        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+        filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
         flex-shrink: 0;
     }
     div[data-testid="stRadio"][role="radiogroup"] {
@@ -520,10 +518,44 @@ def find_image_base64(stem: str) -> tuple[str, str] | None:
     return None
 
 
+@st.cache_data(show_spinner=False)
+def get_extracted_horse_line_b64(img_path_str: str) -> str | None:
+    p = Path(img_path_str)
+    if not p.exists():
+        return None
+    img = Image.open(p).convert("RGBA")
+    arr = np.array(img, dtype=np.float32)
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+
+    # 明るさ（輝度）から「白背景」を透明化し、「黒線」だけを取り出す
+    brightness = (r + g + b) / 3.0
+    # 215以上はほぼ白背景として透明、それより暗い線をアルファ値に変換
+    alpha = np.clip((215.0 - brightness) / 135.0, 0.0, 1.0) * 255.0
+
+    # 余白（透明だけの行・列）をトリミングしてスッキリ配置
+    non_empty = alpha > 20
+    if np.any(non_empty):
+        ys, xs = np.where(non_empty)
+        y0, y1 = max(0, ys.min() - 4), min(arr.shape[0], ys.max() + 5)
+        x0, x1 = max(0, xs.min() - 4), min(arr.shape[1], xs.max() + 5)
+        alpha = alpha[y0:y1, x0:x1]
+
+    # ゴールド系の線色（#f3d27a）で輪郭を描画（黒線にしたい場合は R=20, G=20, B=20 に変更可）
+    out = np.zeros((alpha.shape[0], alpha.shape[1], 4), dtype=np.uint8)
+    out[:, :, 0] = 243
+    out[:, :, 1] = 210
+    out[:, :, 2] = 122
+    out[:, :, 3] = alpha.astype(np.uint8)
+
+    buf = io.BytesIO()
+    Image.fromarray(out, mode="RGBA").save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("utf-8")
+
+
 def get_banner_horse_html() -> str:
-    if BANNER_HORSE_PATH.exists():
-        b64 = base64.b64encode(BANNER_HORSE_PATH.read_bytes()).decode("utf-8")
-        return f'<img src="data:image/jpeg;base64,{b64}" class="hero-horse-img" alt="バナーの馬イラスト" />'
+    b64 = get_extracted_horse_line_b64(str(BANNER_HORSE_PATH))
+    if b64:
+        return f'<img src="data:image/png;base64,{b64}" class="hero-horse-line" alt="馬の輪郭線" />'
     return ""
 
 
