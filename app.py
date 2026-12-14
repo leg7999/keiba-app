@@ -14,7 +14,7 @@ PAYOUTS_PATH = Path("payouts.json")
 BETS_PATH = Path("virtual_bets.json")
 
 SITE_TITLE = "人生を豊かに"
-OWNER_PASSWORD = "hiroki"  # ← オーナー全削除用のパスワード（好きな文字列に変更OK）
+OWNER_PASSWORD = "hiroki"
 MARK_OPTIONS = ["無印", "◎", "○", "▲", "△", "★"]
 BET_TYPES = ["単勝", "複勝", "馬連", "ワイド", "3連複"]
 
@@ -132,7 +132,6 @@ st.markdown(
         border-bottom: 1px solid #eef2f6;
         color: #1e293b;
     }
-    /* 1・2・3着の行全体メダル色囲み */
     .entry-html-table tr.rank-1 td {
         background-color: #fffbeb;
         border-top: 2px solid #d4af37;
@@ -323,7 +322,7 @@ st.markdown(
         border-radius: 999px;
         transition: height 0.4s ease;
     }
-   div[data-testid="stMetric"] {
+    div[data-testid="stMetric"] {
         background-color: #ffffff;
         border: 1px solid #dce6e0;
         border-top: 3px solid #1b5e43;
@@ -335,7 +334,7 @@ st.markdown(
         font-size: 0.78rem !important;
     }
     div[data-testid="stMetric"] [data-testid="stMetricValue"] {
-        font-size: 1.15rem !important;
+        font-size: 1.12rem !important;
         white-space: nowrap !important;
     }
     .stTabs [data-baseweb="tab-list"] {
@@ -379,7 +378,7 @@ st.markdown(
 
 st.markdown(
     f"""
-    <div class="hero-banner">
+    <div id="top-anchor" class="hero-banner">
         <div class="hero-title">{SITE_TITLE}</div>
         <div class="hero-sub">競馬をみんなで楽しく</div>
     </div>
@@ -390,42 +389,65 @@ st.markdown(
 
 def jump_to_horse(horse_name: str) -> None:
     st.session_state["selected_horse_target"] = horse_name
-    st.session_state["pending_tab_index"] = 1  # 「お馬さん」タブ
+    st.session_state["pending_tab_label"] = "お馬さん"
+    st.session_state["pending_subtab_label"] = None
+    st.session_state["should_scroll_top"] = True
 
 
 def jump_to_jockey(jockey_name: str) -> None:
     st.session_state["selected_jockey_target"] = jockey_name
-    st.session_state["pending_tab_index"] = 0  # 「予想」タブ
-    st.session_state["pending_pred_subtab_index"] = 0  # 「予想」内の「騎手」タブ
+    st.session_state["pending_tab_label"] = "予想"
+    st.session_state["pending_subtab_label"] = "騎手"
+    st.session_state["should_scroll_top"] = True
 
 
 def switch_main_tab_if_requested() -> None:
-    idx = st.session_state.pop("pending_tab_index", None)
-    sub_idx = st.session_state.pop("pending_pred_subtab_index", None)
-    if idx is not None or sub_idx is not None:
-        idx_js = "null" if idx is None else str(idx)
-        sub_js = "null" if sub_idx is None else str(sub_idx)
+    tab_label = st.session_state.pop("pending_tab_label", None)
+    subtab_label = st.session_state.pop("pending_subtab_label", None)
+    scroll_top = st.session_state.pop("should_scroll_top", False)
+
+    if tab_label or subtab_label or scroll_top:
+        t_js = "null" if not tab_label else json.dumps(tab_label, ensure_ascii=False)
+        s_js = "null" if not subtab_label else json.dumps(subtab_label, ensure_ascii=False)
+        sc_js = "true" if scroll_top else "false"
         components.html(
             f"""
             <script>
-            const doc = window.parent.document;
-            const mainIdx = {idx_js};
-            const subIdx = {sub_js};
-            if (mainIdx !== null) {{
-                const mainTabs = doc.querySelectorAll('button[data-baseweb="tab"]');
-                if (mainTabs && mainTabs[mainIdx]) {{
-                    mainTabs[mainIdx].click();
-                }}
-            }}
-            if (subIdx !== null) {{
-                setTimeout(() => {{
-                    const allTabs = Array.from(doc.querySelectorAll('button[data-baseweb="tab"]'));
-                    const jockeyTab = allTabs.find(btn => btn.innerText.trim() === "騎手");
-                    if (jockeyTab) {{
-                        jockeyTab.click();
+            (function() {{
+                const doc = window.parent.document;
+                const win = window.parent;
+                const targetMain = {t_js};
+                const targetSub = {s_js};
+                const doScroll = {sc_js};
+
+                function clickTabByText(label) {{
+                    if (!label) return false;
+                    const tabs = Array.from(doc.querySelectorAll('button[data-baseweb="tab"]'));
+                    const matched = tabs.find(btn => btn.innerText.trim() === label);
+                    if (matched) {{
+                        matched.click();
+                        return true;
                     }}
-                }}, 120);
-            }}
+                    return false;
+                }}
+
+                if (targetMain) {{
+                    clickTabByText(targetMain);
+                    setTimeout(() => clickTabByText(targetMain), 80);
+                    setTimeout(() => clickTabByText(targetMain), 220);
+                }}
+
+                if (targetSub) {{
+                    setTimeout(() => clickTabByText(targetSub), 140);
+                    setTimeout(() => clickTabByText(targetSub), 320);
+                }}
+
+                if (doScroll) {{
+                    setTimeout(() => {{
+                        win.scrollTo({{ top: 0, behavior: "smooth" }});
+                    }}, 180);
+                }}
+            }})();
             </script>
             """,
             height=0,
@@ -433,19 +455,17 @@ def switch_main_tab_if_requested() -> None:
 
 
 def get_mark_row_bg(mark: str) -> str:
-    """印ごとに異なる行背景色を返す（★と△が別色になるように設定）"""
     colors = {
-        "◎": "#fef08a",  # 明るいゴールドイエロー
-        "○": "#dcfce7",  # フレッシュグリーン
-        "▲": "#dbeafe",  # クリアブルー
-        "△": "#f3e8ff",  # ソフトパープル
-        "★": "#ffe4e6",  # ローズピンク（△と明確に違う色）
+        "◎": "#fef08a",
+        "○": "#dcfce7",
+        "▲": "#dbeafe",
+        "△": "#f3e8ff",
+        "★": "#ffe4e6",
     }
     return colors.get(mark, "#ffffff")
 
 
 def render_waku_split_html(val) -> str:
-    """枠マスを左右に分割し、左を枠色・右を枠番数字にするHTML"""
     if pd.isna(val):
         return "-"
     try:
@@ -476,7 +496,6 @@ def extract_last_corner(passing_str: str):
 
 
 def format_finish_text(val) -> str:
-    """メダル絵文字なし・着順テキストのみ"""
     if pd.isna(val):
         return "-"
     return f"{int(val)}着"
@@ -536,7 +555,6 @@ def calc_jockey_winless_streak(j_df: pd.DataFrame) -> int:
 
 
 def build_prev_race_map(results_df: pd.DataFrame) -> dict[str, str]:
-    """馬名 -> 前走のレース名＋着順（例: 'ジャパンC (2着)'）を返す"""
     if results_df.empty or "馬名" not in results_df.columns:
         return {}
     sort_cols = ["開催日", "race_id"] if "race_id" in results_df.columns else ["開催日"]
@@ -708,7 +726,6 @@ def calc_bet_payout(bet: dict, race_payouts: dict, race_results: pd.DataFrame) -
 
 
 def render_table_with_rank_borders(table_df: pd.DataFrame, cols_spec: list[tuple[str, str]]) -> None:
-    """1・2・3着の行全体を金・銀・銅の色で囲むHTMLテーブル"""
     th_html = "".join(f"<th>{hdr}</th>" for hdr, _ in cols_spec)
     rows_html = []
     for _, r in table_df.iterrows():
@@ -834,7 +851,7 @@ with main_tab1:
                     rec_a = (v_all["単勝払戻"].sum() / tot_a * 100) if tot_a else 0.0
 
                     ja1, ja2, ja3, ja4 = st.columns(4)
-                    ja1.metric("全登録騎乗数", f"{tot_a} 戦")
+                    ja1.metric("全登録騎乗数", f"{tot_a}戦")
                     ja2.metric("勝率", f"{w_a / tot_a * 100:.1f}%" if tot_a else "-")
                     ja3.metric("複勝率（3着内）", f"{p_a / tot_a * 100:.1f}%" if tot_a else "-")
                     ja4.metric("単勝回収率", f"{rec_a:.1f}%")
