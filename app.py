@@ -441,6 +441,27 @@ st.markdown(
         background-color: #1b5e43 !important;
         color: #ffffff !important;
     }
+    /* レース切替用のコンパクトサブタブ */
+    .race-subtabs [data-baseweb="tab-list"] {
+        gap: 4px;
+        background-color: #f1f5f9;
+        padding: 4px 6px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        flex-wrap: wrap;
+    }
+    .race-subtabs [data-baseweb="tab"] {
+        padding: 4px 10px !important;
+        font-size: 0.8rem !important;
+        font-weight: 700 !important;
+        border-radius: 6px !important;
+        min-height: 30px !important;
+    }
+    .race-subtabs [aria-selected="true"] {
+        background-color: #0f3d2e !important;
+        color: #fef3c7 !important;
+    }
+
     div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
         font-size: 1.05rem !important;
         font-weight: 800 !important;
@@ -672,11 +693,11 @@ def get_kawada_image_html() -> str:
     return '<div class="kawada-avatar">🏇🔥</div>'
 
 
-def get_face_display_html(gauge_val: int) -> str:
-    if gauge_val >= 8:
+def get_face_display_html(streak: int) -> str:
+    if streak >= 5:
         stems = ["kawada_angry", "kawada"]
         fallback = "😡"
-    elif gauge_val >= 5:
+    elif streak >= 3:
         stems = ["kawada_neutral", "kawada"]
         fallback = "😐"
     else:
@@ -1293,208 +1314,214 @@ elif selected_main_page == "もし買っていたら...":
         if upcoming_df.empty:
             st.info("出馬表（upcoming_entries.csv）がありません。枠順発表後に `python3 fetch_race.py` のモード2または3で取り込んでください。")
         else:
-            p_col1, p_col2 = st.columns([1, 2])
-            player_name = p_col1.text_input("プレイヤー名（自分や友達の名前）", value="自分")
+            player_name = st.text_input("プレイヤー名（自分や友達の名前）", value="自分", key="shared_player_name")
+            current_author = player_name.strip() or "自分"
+
             upcoming_df["レース表示名"] = (
                 upcoming_df["開催日"] + " | " + upcoming_df["競馬場"] + " | " + upcoming_df["レース名"] + " (" + upcoming_df["race_id"] + ")"
             )
-            sel_race_lbl = p_col2.selectbox("対象レース", upcoming_df["レース表示名"].unique().tolist(), key="bet_race_sel")
-            r_entries = upcoming_df[upcoming_df["レース表示名"] == sel_race_lbl].copy()
-            r_id = r_entries["race_id"].iloc[0]
-            r_meta = r_entries.iloc[0]
+            race_labels = upcoming_df["レース表示名"].unique().tolist()
 
-            hd_c1, hd_c2 = st.columns([3, 1.3])
-            hd_c1.markdown('<div class="section-title">出馬表 ＆ 予想印・共有コメント（金色枠の馬名・騎手をクリックで詳細へ）</div>', unsafe_allow_html=True)
-            if hd_c2.button("💬 みんなの最新コメントを取得", key="refresh_comments_btn"):
-                st.rerun()
+            st.markdown('<div class="race-subtabs">', unsafe_allow_html=True)
+            race_tabs = st.tabs(race_labels)
+            st.markdown('</div>', unsafe_allow_html=True)
 
-            past_horses_set = set(df["馬名"].dropna().str.strip().tolist()) if not df.empty and "馬名" in df.columns else set()
-            past_jockeys_set = set(df["騎手名"].dropna().str.strip().tolist()) if not df.empty and "騎手名" in df.columns else set()
+            for tab_idx, (r_tab, sel_race_lbl) in enumerate(zip(race_tabs, race_labels)):
+                with r_tab:
+                    r_entries = upcoming_df[upcoming_df["レース表示名"] == sel_race_lbl].copy()
+                    r_id = r_entries["race_id"].iloc[0]
+                    r_meta = r_entries.iloc[0]
 
-            col_widths = [0.48, 0.48, 2.65, 0.85, 1.05, 0.58, 1.35, 1.1, 1.1, 2.0]
-            marks_summary = {}
-            race_comments = comments_store.get(r_id, {})
-            current_author = player_name.strip() or "自分"
-            rendered_horse_labels = []
-
-            h_cols = st.columns(col_widths)
-            headers = ["枠", "馬番", "馬名（性齢）", "印", "騎手名", "斤量", "前走", "父", "母父", "みんなのコメント"]
-            for col_obj, title in zip(h_cols, headers):
-                col_obj.markdown(f'<div class="unified-head">{title}</div>', unsafe_allow_html=True)
-
-            for row_i, (_, r) in enumerate(r_entries.iterrows()):
-                uma_num_str = str(int(r["馬番"])) if pd.notna(r["馬番"]) else "-"
-                uma_name = str(r["馬名"]).strip()
-                sex_age = str(r.get("性齢", "")).strip()
-                uma_label = f"{uma_name}（{sex_age}）" if sex_age else uma_name
-                jockey_name = str(r.get("騎手名", "")).strip()
-                prev_txt = prev_race_map.get(uma_name, "-")
-
-                has_horse_hist = uma_name in past_horses_set
-                has_jockey_hist = jockey_name in past_jockeys_set
-
-                mark_key = f"unified_mark_{r_id}_{current_author}_{row_i}_{uma_name}"
-                cur_mark = st.session_state.get(mark_key, "無印")
-                row_bg = get_mark_row_bg(cur_mark)
-
-                r_cols = st.columns(col_widths)
-                r_cols[0].markdown(
-                    f'<div class="unified-row" style="background:{row_bg};">{render_waku_split_html(r.get("枠番", np.nan))}</div>',
-                    unsafe_allow_html=True,
-                )
-                r_cols[1].markdown(
-                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg}; font-weight:700;">{uma_num_str}</div>',
-                    unsafe_allow_html=True,
-                )
-
-                horse_btn_label = uma_label if has_horse_hist else f"{uma_label}（未登録）"
-                rendered_horse_labels.append(horse_btn_label)
-                if r_cols[2].button(
-                    horse_btn_label,
-                    key=f"u_horse_jump_{r_id}_{row_i}_{uma_name}",
-                    disabled=not has_horse_hist,
-                    width="stretch",
-                ):
-                    jump_to_horse(uma_name)
-                    st.rerun()
-
-                chosen_mark = r_cols[3].selectbox(
-                    "予想印",
-                    MARK_OPTIONS,
-                    key=mark_key,
-                    label_visibility="collapsed",
-                )
-                if chosen_mark != "無印":
-                    marks_summary[uma_name] = chosen_mark
-
-                if jockey_name:
-                    if r_cols[4].button(
-                        jockey_name,
-                        key=f"u_jockey_jump_{r_id}_{row_i}_{jockey_name}",
-                        disabled=not has_jockey_hist,
-                        width="stretch",
-                    ):
-                        jump_to_jockey(jockey_name)
+                    hd_c1, hd_c2 = st.columns([3, 1.3])
+                    hd_c1.markdown('<div class="section-title">出馬表 ＆ 予想印・共有コメント（金色枠の馬名・騎手をクリックで詳細へ）</div>', unsafe_allow_html=True)
+                    if hd_c2.button("💬 みんなの最新コメントを取得", key=f"refresh_comments_btn_{r_id}_{tab_idx}"):
                         st.rerun()
-                else:
-                    r_cols[4].markdown(f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">-</div>', unsafe_allow_html=True)
 
-                r_cols[5].markdown(
-                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("斤量", "")}</div>',
-                    unsafe_allow_html=True,
-                )
-                r_cols[6].markdown(
-                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{prev_txt}</div>',
-                    unsafe_allow_html=True,
-                )
-                r_cols[7].markdown(
-                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("父", "")}</div>',
-                    unsafe_allow_html=True,
-                )
-                r_cols[8].markdown(
-                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("母父", "")}</div>',
-                    unsafe_allow_html=True,
-                )
+                    past_horses_set = set(df["馬名"].dropna().str.strip().tolist()) if not df.empty and "馬名" in df.columns else set()
+                    past_jockeys_set = set(df["騎手名"].dropna().str.strip().tolist()) if not df.empty and "騎手名" in df.columns else set()
 
-                horse_c_dict = race_comments.get(uma_name, {})
-                my_saved_c = horse_c_dict.get(current_author, "")
-                c_input_key = f"horse_comment_{r_id}_{current_author}_{row_i}_{uma_name}"
+                    col_widths = [0.48, 0.48, 2.65, 0.85, 1.05, 0.58, 1.35, 1.1, 1.1, 2.0]
+                    marks_summary = {}
+                    race_comments = comments_store.get(r_id, {})
+                    rendered_horse_labels = []
 
-                def _on_comment_change(rid=r_id, hname=uma_name, auth=current_author, k=c_input_key):
-                    save_horse_comment(rid, hname, auth, st.session_state.get(k, ""))
+                    h_cols = st.columns(col_widths)
+                    headers = ["枠", "馬番", "馬名（性齢）", "印", "騎手名", "斤量", "前走", "父", "母父", "みんなのコメント"]
+                    for col_obj, title in zip(h_cols, headers):
+                        col_obj.markdown(f'<div class="unified-head">{title}</div>', unsafe_allow_html=True)
 
-                r_cols[9].text_input(
-                    "コメント",
-                    value=my_saved_c,
-                    placeholder=f"{current_author}のメモ（Enterで共有）",
-                    key=c_input_key,
-                    on_change=_on_comment_change,
-                    label_visibility="collapsed",
-                )
+                    for row_i, (_, r) in enumerate(r_entries.iterrows()):
+                        uma_num_str = str(int(r["馬番"])) if pd.notna(r["馬番"]) else "-"
+                        uma_name = str(r["馬名"]).strip()
+                        sex_age = str(r.get("性齢", "")).strip()
+                        uma_label = f"{uma_name}（{sex_age}）" if sex_age else uma_name
+                        jockey_name = str(r.get("騎手名", "")).strip()
+                        prev_txt = prev_race_map.get(uma_name, "-")
 
-                if horse_c_dict:
-                    badges_html = "".join(
-                        f'<div class="shared-comment-box"><span class="comment-author-tag">{auth}</span>{txt}</div>'
-                        for auth, txt in horse_c_dict.items()
-                        if txt.strip()
-                    )
-                    if badges_html:
-                        r_cols[9].markdown(badges_html, unsafe_allow_html=True)
+                        has_horse_hist = uma_name in past_horses_set
+                        has_jockey_hist = jockey_name in past_jockeys_set
 
-            apply_gold_style_to_horse_buttons(rendered_horse_labels)
+                        mark_key = f"unified_mark_{r_id}_{current_author}_{row_i}_{uma_name}"
+                        cur_mark = st.session_state.get(mark_key, "無印")
+                        row_bg = get_mark_row_bg(cur_mark)
 
-            st.markdown('<div class="section-title">仮想馬券の買い目（＋で複数同時入力OK）</div>', unsafe_allow_html=True)
-            btn_c1, btn_c2, _ = st.columns([1.2, 1.4, 3.4])
-            if btn_c1.button("＋ 買い目を追加", key="add_bet_row_btn"):
-                st.session_state.bet_rows_count += 1
-                st.rerun()
-            if st.session_state.bet_rows_count > 1 and btn_c2.button("－ 最後の行を削除", key="del_bet_row_btn"):
-                st.session_state.bet_rows_count -= 1
-                st.rerun()
+                        r_cols = st.columns(col_widths)
+                        r_cols[0].markdown(
+                            f'<div class="unified-row" style="background:{row_bg};">{render_waku_split_html(r.get("枠番", np.nan))}</div>',
+                            unsafe_allow_html=True,
+                        )
+                        r_cols[1].markdown(
+                            f'<div class="unified-row unified-cell-txt" style="background:{row_bg}; font-weight:700;">{uma_num_str}</div>',
+                            unsafe_allow_html=True,
+                        )
 
-            horse_choices = [f"{int(r['馬番'])}: {r['馬名']}" for _, r in r_entries.iterrows() if pd.notna(r["馬番"])]
+                        horse_btn_label = uma_label if has_horse_hist else f"{uma_label}（未登録）"
+                        rendered_horse_labels.append(horse_btn_label)
+                        if r_cols[2].button(
+                            horse_btn_label,
+                            key=f"u_horse_jump_{r_id}_{row_i}_{uma_name}",
+                            disabled=not has_horse_hist,
+                            width="stretch",
+                        ):
+                            jump_to_horse(uma_name)
+                            st.rerun()
 
-            draft_bets = []
-            total_all_points = 0
-            total_all_stake = 0
+                        chosen_mark = r_cols[3].selectbox(
+                            "予想印",
+                            MARK_OPTIONS,
+                            key=mark_key,
+                            label_visibility="collapsed",
+                        )
+                        if chosen_mark != "無印":
+                            marks_summary[uma_name] = chosen_mark
 
-            for idx in range(st.session_state.bet_rows_count):
-                st.markdown(f'<div class="bet-slot-card"><b>買い目 #{idx + 1}</b></div>', unsafe_allow_html=True)
-                b1, b2, b3, b4 = st.columns([1.1, 2.2, 1.1, 1.0])
-                row_bet_type = b1.selectbox("券種", BET_TYPES, key=f"bet_type_{r_id}_{idx}")
-                row_picked_horses = b2.multiselect(
-                    "買う馬番を選択（ボックス計算）",
-                    horse_choices,
-                    key=f"bet_horses_{r_id}_{idx}",
-                )
-                row_stake = b3.number_input(
-                    "1点あたり金額（円）",
-                    min_value=100,
-                    max_value=100000,
-                    value=100,
-                    step=100,
-                    key=f"bet_stake_{r_id}_{idx}",
-                )
-                row_nums = sorted(set(int(x.split(":")[0]) for x in row_picked_horses))
-                row_pts = calc_points_for_bet(row_bet_type, row_nums)
-                row_cost = row_pts * int(row_stake)
-                b4.metric("点数 / 金額", f"{row_pts}点 / {row_cost:,}円")
+                        if jockey_name:
+                            if r_cols[4].button(
+                                jockey_name,
+                                key=f"u_jockey_jump_{r_id}_{row_i}_{jockey_name}",
+                                disabled=not has_jockey_hist,
+                                width="stretch",
+                            ):
+                                jump_to_jockey(jockey_name)
+                                st.rerun()
+                        else:
+                            r_cols[4].markdown(f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">-</div>', unsafe_allow_html=True)
 
-                total_all_points += row_pts
-                total_all_stake += row_cost
-                draft_bets.append({
-                    "bet_type": row_bet_type,
-                    "nums": row_nums,
-                    "horses": row_picked_horses,
-                    "stake": int(row_stake),
-                    "points": row_pts,
-                })
+                        r_cols[5].markdown(
+                            f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("斤量", "")}</div>',
+                            unsafe_allow_html=True,
+                        )
+                        r_cols[6].markdown(
+                            f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{prev_txt}</div>',
+                            unsafe_allow_html=True,
+                        )
+                        r_cols[7].markdown(
+                            f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("父", "")}</div>',
+                            unsafe_allow_html=True,
+                        )
+                        r_cols[8].markdown(
+                            f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("母父", "")}</div>',
+                            unsafe_allow_html=True,
+                        )
 
-            st.info(f"合計：**{st.session_state.bet_rows_count} 買い目 ／ {total_all_points} 点 ／ 仮想投資額：{total_all_stake:,} 円**")
+                        horse_c_dict = race_comments.get(uma_name, {})
+                        my_saved_c = horse_c_dict.get(current_author, "")
+                        c_input_key = f"horse_comment_{r_id}_{current_author}_{row_i}_{uma_name}"
 
-            if st.button("この印と仮想馬券をまとめて登録する", type="primary"):
-                valid_drafts = [d for d in draft_bets if d["points"] > 0]
-                if not valid_drafts:
-                    st.error("少なくとも1つの買い目で、券種に必要な頭数以上の馬を選択してください。")
-                else:
-                    bet_list = bets_store.get("bets", [])
-                    p_name = player_name.strip() or "自分"
-                    for d in valid_drafts:
-                        bet_list.append({
-                            "player": p_name,
-                            "race_id": r_id,
-                            "開催日": r_meta["開催日"],
-                            "競馬場": r_meta["競馬場"],
-                            "レース名": r_meta["レース名"],
-                            "bet_type": d["bet_type"],
-                            "nums": d["nums"],
-                            "horses": d["horses"],
-                            "stake": d["stake"],
-                            "marks": marks_summary,
+                        def _on_comment_change(rid=r_id, hname=uma_name, auth=current_author, k=c_input_key):
+                            save_horse_comment(rid, hname, auth, st.session_state.get(k, ""))
+
+                        r_cols[9].text_input(
+                            "コメント",
+                            value=my_saved_c,
+                            placeholder=f"{current_author}のメモ（Enterで共有）",
+                            key=c_input_key,
+                            on_change=_on_comment_change,
+                            label_visibility="collapsed",
+                        )
+
+                        if horse_c_dict:
+                            badges_html = "".join(
+                                f'<div class="shared-comment-box"><span class="comment-author-tag">{auth}</span>{txt}</div>'
+                                for auth, txt in horse_c_dict.items()
+                                if txt.strip()
+                            )
+                            if badges_html:
+                                r_cols[9].markdown(badges_html, unsafe_allow_html=True)
+
+                    apply_gold_style_to_horse_buttons(rendered_horse_labels)
+
+                    st.markdown('<div class="section-title">仮想馬券の買い目（＋で複数同時入力OK）</div>', unsafe_allow_html=True)
+                    btn_c1, btn_c2, _ = st.columns([1.2, 1.4, 3.4])
+                    if btn_c1.button("＋ 買い目を追加", key=f"add_bet_row_btn_{r_id}"):
+                        st.session_state.bet_rows_count += 1
+                        st.rerun()
+                    if st.session_state.bet_rows_count > 1 and btn_c2.button("－ 最後の行を削除", key=f"del_bet_row_btn_{r_id}"):
+                        st.session_state.bet_rows_count -= 1
+                        st.rerun()
+
+                    horse_choices = [f"{int(r['馬番'])}: {r['馬名']}" for _, r in r_entries.iterrows() if pd.notna(r["馬番"])]
+
+                    draft_bets = []
+                    total_all_points = 0
+                    total_all_stake = 0
+
+                    for idx in range(st.session_state.bet_rows_count):
+                        st.markdown(f'<div class="bet-slot-card"><b>買い目 #{idx + 1}</b></div>', unsafe_allow_html=True)
+                        b1, b2, b3, b4 = st.columns([1.1, 2.2, 1.1, 1.0])
+                        row_bet_type = b1.selectbox("券種", BET_TYPES, key=f"bet_type_{r_id}_{idx}")
+                        row_picked_horses = b2.multiselect(
+                            "買う馬番を選択（ボックス計算）",
+                            horse_choices,
+                            key=f"bet_horses_{r_id}_{idx}",
+                        )
+                        row_stake = b3.number_input(
+                            "1点あたり金額（円）",
+                            min_value=100,
+                            max_value=100000,
+                            value=100,
+                            step=100,
+                            key=f"bet_stake_{r_id}_{idx}",
+                        )
+                        row_nums = sorted(set(int(x.split(":")[0]) for x in row_picked_horses))
+                        row_pts = calc_points_for_bet(row_bet_type, row_nums)
+                        row_cost = row_pts * int(row_stake)
+                        b4.metric("点数 / 金額", f"{row_pts}点 / {row_cost:,}円")
+
+                        total_all_points += row_pts
+                        total_all_stake += row_cost
+                        draft_bets.append({
+                            "bet_type": row_bet_type,
+                            "nums": row_nums,
+                            "horses": row_picked_horses,
+                            "stake": int(row_stake),
+                            "points": row_pts,
                         })
-                    bets_store["bets"] = bet_list
-                    save_json(BETS_PATH, bets_store)
-                    st.success(f"{p_name} さんの仮想馬券を {len(valid_drafts)} 件（合計 {total_all_stake:,}円）登録しました！")
+
+                    st.info(f"合計：**{st.session_state.bet_rows_count} 買い目 ／ {total_all_points} 点 ／ 仮想投資額：{total_all_stake:,} 円**")
+
+                    if st.button("この印と仮想馬券をまとめて登録する", type="primary", key=f"save_bets_btn_{r_id}"):
+                        valid_drafts = [d for d in draft_bets if d["points"] > 0]
+                        if not valid_drafts:
+                            st.error("少なくとも1つの買い目で、券種に必要な頭数以上の馬を選択してください。")
+                        else:
+                            bet_list = bets_store.get("bets", [])
+                            for d in valid_drafts:
+                                bet_list.append({
+                                    "player": current_author,
+                                    "race_id": r_id,
+                                    "開催日": r_meta["開催日"],
+                                    "競馬場": r_meta["競馬場"],
+                                    "レース名": r_meta["レース名"],
+                                    "bet_type": d["bet_type"],
+                                    "nums": d["nums"],
+                                    "horses": d["horses"],
+                                    "stake": d["stake"],
+                                    "marks": marks_summary,
+                                })
+                            bets_store["bets"] = bet_list
+                            save_json(BETS_PATH, bets_store)
+                            st.success(f"{current_author} さんの仮想馬券を {len(valid_drafts)} 件（合計 {total_all_stake:,}円）登録しました！")
 
     with sub_check:
         bet_list = bets_store.get("bets", [])
@@ -1556,9 +1583,10 @@ elif selected_main_page == "もし買っていたら...":
                     )
 
             st.markdown("---")
+            default_reset_name = st.session_state.get("shared_player_name", "自分")
             rst_c1, rst_c2 = st.columns(2)
             with rst_c1:
-                my_target = st.text_input("リセット対象のプレイヤー名（自分の名前）", value=player_name if not upcoming_df.empty else "自分", key="reset_my_name")
+                my_target = st.text_input("リセット対象のプレイヤー名（自分の名前）", value=default_reset_name, key="reset_my_name")
                 if st.button("自分の登録データのみリセットする"):
                     target_clean = my_target.strip()
                     remaining = [b for b in bet_list if b.get("player", "").strip() != target_clean]
@@ -1700,18 +1728,41 @@ elif selected_main_page == "今週の川田さん":
             kt1, kt2 = st.columns(2)
             with kt1:
                 st.markdown('<div class="section-title">競馬場別の成績</div>', unsafe_allow_html=True)
-                st.dataframe(kv_df, width="stretch", height=320, hide_index=True)
+                st.dataframe(kv_df, width="stretch", height=300, hide_index=True)
             with kt2:
                 st.markdown('<div class="section-title">コース・距離別の成績</div>', unsafe_allow_html=True)
-                st.dataframe(kd_df, width="stretch", height=320, hide_index=True)
+                st.dataframe(kd_df, width="stretch", height=300, hide_index=True)
+
+            st.markdown('<div class="section-title">川田将雅 成績一覧</div>', unsafe_allow_html=True)
+            k_simple = kawada_df.sort_values("開催日", ascending=False).copy()
+            k_simple["馬名表示"] = np.where(
+                k_simple["性齢"] != "",
+                k_simple["馬名"] + "（" + k_simple["性齢"] + "）",
+                k_simple["馬名"],
+            )
+            render_table_with_rank_borders(
+                k_simple,
+                [
+                    ("開催日", "開催日"),
+                    ("競馬場", "競馬場"),
+                    ("レース名", "レース名"),
+                    ("芝/ダ", "芝ダート"),
+                    ("距離", "距離"),
+                    ("馬場", "馬場状態"),
+                    ("着順", "着順表示"),
+                    ("人気", "人気"),
+                    ("単勝オッズ", "単勝オッズ"),
+                    ("馬名（性齢）", "馬名表示"),
+                    ("上がり3F", "上がり3F"),
+                ],
+            )
 
     with sub_anger_k:
         streak = calc_jockey_winless_streak(kawada_df) if not kawada_df.empty else 0
-        gauge_val = min(streak, 10)
-        pct = gauge_val * 10
-        face_html = get_face_display_html(gauge_val)
+        pct = min(streak, 5) * 20
+        face_html = get_face_display_html(streak)
 
-        if gauge_val >= 8:
+        if streak >= 5:
             panel_bg = "linear-gradient(135deg, #450a0a 0%, #991b1b 100%)"
             border_col = "#ef4444"
             text_col = "#ffffff"
@@ -1720,7 +1771,7 @@ elif selected_main_page == "今週の川田さん":
             mood_label = "怒り"
             headline = "怒りの川田"
             fill_grad = "linear-gradient(0deg, #f97316, #ef4444, #ff0000)"
-        elif gauge_val >= 5:
+        elif streak >= 3:
             panel_bg = "linear-gradient(135deg, #1e293b 0%, #334155 100%)"
             border_col = "#cbd5e1"
             text_col = "#f8fafc"
