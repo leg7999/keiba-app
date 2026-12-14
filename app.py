@@ -233,23 +233,44 @@ st.markdown(
         display: none;
     }
 
-    /* 出走表の「馬名」マス（3列目）を金色で囲む */
-    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(3) button {
-        border: 2px solid #d4af37 !important;
+    /* ==========================================================================
+       出走表の「馬名」マス（3列目）を金色で囲む＆長い馬名・性齢が途中で切れないようにする
+       ========================================================================== */
+    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button,
+    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) [data-testid="stButton"] > button {
+        border: 2.5px solid #d4af37 !important;
         background: linear-gradient(135deg, #fffdf5 0%, #fef9c3 100%) !important;
         color: #0f3d2e !important;
         font-weight: 800 !important;
         border-radius: 8px !important;
-        box-shadow: 0 1px 4px rgba(212, 175, 55, 0.28) !important;
+        box-shadow: 0 1px 5px rgba(212, 175, 55, 0.35) !important;
+        height: auto !important;
+        min-height: 38px !important;
+        padding: 5px 8px !important;
+        white-space: normal !important;
+        word-break: keep-all !important;
+        overflow-wrap: break-word !important;
+        line-height: 1.25 !important;
+        text-align: left !important;
+        justify-content: flex-start !important;
     }
-    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(3) button:disabled {
+    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button p,
+    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button div,
+    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button span {
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: unset !important;
+        line-height: 1.25 !important;
+        font-size: 0.88rem !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button:disabled {
         opacity: 1 !important;
-        border: 2px solid #d4af37 !important;
+        border: 2.5px solid #d4af37 !important;
         background: #fffbeb !important;
         color: #475569 !important;
         cursor: default !important;
     }
-    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(3) button:not(:disabled):hover {
+    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button:not(:disabled):hover {
         background: linear-gradient(135deg, #fef08a 0%, #fde047 100%) !important;
         border-color: #b45309 !important;
     }
@@ -520,10 +541,10 @@ st.markdown(
         }
 
         /* 「もし買っていたら...」の出馬表を1頭＝1枚のコンパクトカード化 */
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:first-of-type {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:first-of-type {
             display: none !important;
         }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) {
             display: flex !important;
             flex-direction: row !important;
             flex-wrap: wrap !important;
@@ -537,58 +558,58 @@ st.markdown(
             margin-bottom: 8px !important;
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04) !important;
         }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div[data-testid="stColumn"],
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div[data-testid="column"] {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div[data-testid="stColumn"],
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div[data-testid="column"] {
             padding: 0 !important;
             margin: 0 !important;
         }
         /* 1段目：枠・馬番・馬名ボタン（金枠）・印 */
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(1) {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(1) {
             flex: 0 0 42px !important;
             width: 42px !important;
             min-width: 42px !important;
         }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(2) {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(2) {
             flex: 0 0 28px !important;
             width: 28px !important;
             min-width: 28px !important;
         }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(3) {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(3) {
             flex: 1 1 calc(100% - 168px) !important;
             min-width: 110px !important;
         }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(4) {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(4) {
             flex: 0 0 82px !important;
             width: 82px !important;
             min-width: 82px !important;
         }
         /* 2段目：騎手ボタン・斤量・前走 */
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(5) {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(5) {
             flex: 0 0 36% !important;
             width: 36% !important;
             min-width: 36% !important;
         }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(6) {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(6) {
             flex: 0 0 22% !important;
             width: 22% !important;
             min-width: 22% !important;
         }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(7) {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(7) {
             flex: 1 1 38% !important;
             min-width: 38% !important;
         }
         /* 3段目：父・母父 */
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(8) {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(8) {
             flex: 0 0 48% !important;
             width: 48% !important;
             min-width: 48% !important;
         }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(9) {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(9) {
             flex: 1 1 48% !important;
             min-width: 48% !important;
         }
         /* 4段目：みんなのコメント＆コメント入力欄（横幅いっぱい） */
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(10) {
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(10) {
             flex: 0 0 100% !important;
             width: 100% !important;
             min-width: 100% !important;
@@ -1379,7 +1400,8 @@ elif selected_main_page == "もし買っていたら...":
             past_horses_set = set(df["馬名"].dropna().str.strip().tolist()) if not df.empty and "馬名" in df.columns else set()
             past_jockeys_set = set(df["騎手名"].dropna().str.strip().tolist()) if not df.empty and "騎手名" in df.columns else set()
 
-            col_widths = [0.5, 0.5, 1.85, 0.85, 1.05, 0.6, 1.4, 1.15, 1.15, 2.1]
+            # PCでも長い馬名・性齢が途中で切れないよう馬名列（3列目）を 2.65 に拡大
+            col_widths = [0.48, 0.48, 2.65, 0.85, 1.05, 0.58, 1.35, 1.1, 1.1, 2.0]
             marks_summary = {}
             race_comments = comments_store.get(r_id, {})
             current_author = player_name.strip() or "自分"
