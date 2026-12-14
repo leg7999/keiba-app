@@ -323,13 +323,20 @@ st.markdown(
         border-radius: 999px;
         transition: height 0.4s ease;
     }
-    div[data-testid="stMetric"] {
+   div[data-testid="stMetric"] {
         background-color: #ffffff;
         border: 1px solid #dce6e0;
         border-top: 3px solid #1b5e43;
-        padding: 12px 16px;
+        padding: 10px 12px;
         border-radius: 10px;
         box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+    div[data-testid="stMetric"] [data-testid="stMetricLabel"] {
+        font-size: 0.78rem !important;
+    }
+    div[data-testid="stMetric"] [data-testid="stMetricValue"] {
+        font-size: 1.15rem !important;
+        white-space: nowrap !important;
     }
     .stTabs [data-baseweb="tab-list"] {
         gap: 6px;
@@ -981,7 +988,7 @@ with main_tab2:
 
         if not h_hist.empty:
             hm1, hm2, hm3, hm4 = st.columns(4)
-            hm1.metric("登録データ戦績", f"{len(h_hist)} 戦（{int(h_hist['1着'].sum())}勝 / 3着内{int(h_hist['3着内'].sum())}回）")
+            hm1.metric("戦績", f"{len(h_hist)}戦（{int(h_hist['1着'].sum())}勝 / 3着内{int(h_hist['3着内'].sum())}回）")
             avg_pos = h_hist["着順"].mean()
             hm2.metric("平均着順", f"{avg_pos:.1f} 着" if pd.notna(avg_pos) else "-")
             best_ag = h_hist["上がり3F"].min()
