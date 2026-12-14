@@ -229,15 +229,12 @@ st.markdown(
         font-size: 0.88rem;
         color: #1e293b;
     }
-    .m-lbl {
-        display: none;
-    }
 
     /* ==========================================================================
-       出走表の「馬名」マス（3列目）を金色で囲む＆長い馬名・性齢が途中で切れないようにする
+       出走表の「馬名」ボタン（3列目）を金色で囲む＆長い馬名・性齢が途中で切れないようにする
        ========================================================================== */
-    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button,
-    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) [data-testid="stButton"] > button {
+    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button,
+    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) [data-testid="stButton"] > button {
         border: 2.5px solid #d4af37 !important;
         background: linear-gradient(135deg, #fffdf5 0%, #fef9c3 100%) !important;
         color: #0f3d2e !important;
@@ -254,23 +251,23 @@ st.markdown(
         text-align: left !important;
         justify-content: flex-start !important;
     }
-    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button p,
-    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button div,
-    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button span {
+    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button p,
+    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button div,
+    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button span {
         white-space: normal !important;
         overflow: visible !important;
         text-overflow: unset !important;
         line-height: 1.25 !important;
         font-size: 0.88rem !important;
     }
-    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button:disabled {
+    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button:disabled {
         opacity: 1 !important;
         border: 2.5px solid #d4af37 !important;
         background: #fffbeb !important;
         color: #475569 !important;
         cursor: default !important;
     }
-    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button:not(:disabled):hover {
+    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button:not(:disabled):hover {
         background: linear-gradient(135deg, #fef08a 0%, #fde047 100%) !important;
         border-color: #b45309 !important;
     }
@@ -505,7 +502,7 @@ st.markdown(
     }
 
     /* ==========================================================================
-       スマホ表示（768px以下）の最適化
+       スマホ表示（768px以下）：横スクロールで出馬表・買い目入力を安全に表示
        ========================================================================== */
     @media (max-width: 768px) {
         .hero-banner {
@@ -539,97 +536,13 @@ st.markdown(
         .kawada-name {
             font-size: 1.2rem;
         }
-
-        /* 「もし買っていたら...」の出馬表を1頭＝1枚のコンパクトカード化 */
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:first-of-type {
-            display: none !important;
+        .race-entry-scroll-wrap {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: 8px;
         }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) {
-            display: flex !important;
-            flex-direction: row !important;
-            flex-wrap: wrap !important;
-            align-items: center !important;
-            gap: 5px !important;
-            background: #ffffff !important;
-            border: 1px solid #cbd5e1 !important;
-            border-left: 5px solid #1b5e43 !important;
-            border-radius: 12px !important;
-            padding: 9px 10px !important;
-            margin-bottom: 8px !important;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04) !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div[data-testid="stColumn"],
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div[data-testid="column"] {
-            padding: 0 !important;
-            margin: 0 !important;
-        }
-        /* 1段目：枠・馬番・馬名ボタン（金枠）・印 */
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(1) {
-            flex: 0 0 42px !important;
-            width: 42px !important;
-            min-width: 42px !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(2) {
-            flex: 0 0 28px !important;
-            width: 28px !important;
-            min-width: 28px !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(3) {
-            flex: 1 1 calc(100% - 168px) !important;
-            min-width: 110px !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(4) {
-            flex: 0 0 82px !important;
-            width: 82px !important;
-            min-width: 82px !important;
-        }
-        /* 2段目：騎手ボタン・斤量・前走 */
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(5) {
-            flex: 0 0 36% !important;
-            width: 36% !important;
-            min-width: 36% !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(6) {
-            flex: 0 0 22% !important;
-            width: 22% !important;
-            min-width: 22% !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(7) {
-            flex: 1 1 38% !important;
-            min-width: 38% !important;
-        }
-        /* 3段目：父・母父 */
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(8) {
-            flex: 0 0 48% !important;
-            width: 48% !important;
-            min-width: 48% !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(9) {
-            flex: 1 1 48% !important;
-            min-width: 48% !important;
-        }
-        /* 4段目：みんなのコメント＆コメント入力欄（横幅いっぱい） */
-        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(10) {
-            flex: 0 0 100% !important;
-            width: 100% !important;
-            min-width: 100% !important;
-            margin-top: 4px !important;
-        }
-        .unified-row {
-            min-height: 28px !important;
-            padding: 3px 6px !important;
-            border-bottom: none !important;
-            font-size: 0.8rem !important;
-        }
-        .unified-cell-txt {
-            font-size: 0.78rem !important;
-        }
-        .m-lbl {
-            display: inline !important;
-            color: #64748b;
-            font-weight: 700;
-            font-size: 0.72rem;
-            margin-right: 3px;
+        .race-entry-scroll-wrap > div[data-testid="stVerticalBlock"] {
+            min-width: 980px;
         }
     }
     </style>
@@ -1406,8 +1319,8 @@ elif selected_main_page == "もし買っていたら...":
             race_comments = comments_store.get(r_id, {})
             current_author = player_name.strip() or "自分"
 
+            st.markdown('<div class="race-entry-scroll-wrap"><div class="race-entry-list">', unsafe_allow_html=True)
             with st.container():
-                st.markdown('<span class="race-entry-anchor"></span>', unsafe_allow_html=True)
                 h_cols = st.columns(col_widths)
                 headers = ["枠", "馬番", "馬名（性齢）", "印", "騎手名", "斤量", "前走", "父", "母父", "みんなのコメント"]
                 for col_obj, title in zip(h_cols, headers):
@@ -1470,23 +1383,22 @@ elif selected_main_page == "もし買っていたら...":
                         r_cols[4].markdown(f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">-</div>', unsafe_allow_html=True)
 
                     r_cols[5].markdown(
-                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};"><span class="m-lbl">斤量</span>{r.get("斤量", "")}</div>',
+                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("斤量", "")}</div>',
                         unsafe_allow_html=True,
                     )
                     r_cols[6].markdown(
-                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};"><span class="m-lbl">前走</span>{prev_txt}</div>',
+                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{prev_txt}</div>',
                         unsafe_allow_html=True,
                     )
                     r_cols[7].markdown(
-                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};"><span class="m-lbl">父</span>{r.get("父", "")}</div>',
+                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("父", "")}</div>',
                         unsafe_allow_html=True,
                     )
                     r_cols[8].markdown(
-                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};"><span class="m-lbl">母父</span>{r.get("母父", "")}</div>',
+                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("母父", "")}</div>',
                         unsafe_allow_html=True,
                     )
 
-                    # 10列目：共有コメント表示 ＋ 自分のコメント入力（自動保存）
                     horse_c_dict = race_comments.get(uma_name, {})
                     my_saved_c = horse_c_dict.get(current_author, "")
                     c_input_key = f"horse_comment_{r_id}_{current_author}_{row_i}_{uma_name}"
@@ -1511,6 +1423,7 @@ elif selected_main_page == "もし買っていたら...":
                         )
                         if badges_html:
                             r_cols[9].markdown(badges_html, unsafe_allow_html=True)
+            st.markdown('</div></div>', unsafe_allow_html=True)
 
             st.markdown('<div class="section-title">仮想馬券の買い目（＋で複数同時入力OK）</div>', unsafe_allow_html=True)
             btn_c1, btn_c2, _ = st.columns([1.2, 1.4, 3.4])
