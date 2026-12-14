@@ -1,0 +1,1247 @@
+import base64
+import itertools
+import json
+import re
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+DATA_PATH = Path("race_data.csv")
+UPCOMING_PATH = Path("upcoming_entries.csv")
+PAYOUTS_PATH = Path("payouts.json")
+BETS_PATH = Path("virtual_bets.json")
+
+SITE_TITLE = "人生を豊かに"
+MARK_OPTIONS = ["無印", "◎", "○", "▲", "△", "★"]
+BET_TYPES = ["単勝", "複勝", "馬連", "ワイド", "3連複"]
+
+WAKU_STYLES = {
+    1: ("#ffffff", "#111827", "#9ca3af"),
+    2: ("#1f2937", "#ffffff", "#1f2937"),
+    3: ("#ef4444", "#ffffff", "#dc2626"),
+    4: ("#2563eb", "#ffffff", "#1d4ed8"),
+    5: ("#facc15", "#111827", "#eab308"),
+    6: ("#16a34a", "#ffffff", "#15803d"),
+    7: ("#f97316", "#ffffff", "#ea580c"),
+    8: ("#ec4899", "#ffffff", "#db2777"),
+}
+
+st.set_page_config(page_title=SITE_TITLE, layout="wide")
+
+# ==============================================================================
+# カスタムCSS（ターフグリーン＆ゴールド基調・左右分割枠マス・縦型怒りゲージ）
+# ==============================================================================
+st.markdown(
+    """
+    <style>
+    .stApp {
+        background-color: #f4f7f5;
+    }
+    .hero-banner {
+        background: linear-gradient(135deg, #0f3d2e 0%, #1b5e43 60%, #247a57 100%);
+        color: #ffffff;
+        padding: 20px 28px;
+        border-radius: 14px;
+        border-bottom: 4px solid #d4af37;
+        margin-bottom: 18px;
+        box-shadow: 0 4px 14px rgba(15, 61, 46, 0.18);
+    }
+    .hero-title {
+        font-size: 1.85rem;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        margin: 0;
+        color: #ffffff;
+    }
+    .hero-sub {
+        font-size: 0.9rem;
+        color: #d8ebe2;
+        margin-top: 6px;
+    }
+    .section-title {
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: #0f3d2e;
+        border-left: 5px solid #d4af37;
+        padding-left: 10px;
+        margin-top: 10px;
+        margin-bottom: 10px;
+    }
+    .horse-profile-card {
+        background: linear-gradient(135deg, #ffffff 0%, #eef5f1 100%);
+        border-left: 6px solid #1b5e43;
+        border-radius: 12px;
+        padding: 16px 22px;
+        margin-bottom: 14px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    .waku-split {
+        display: inline-flex;
+        width: 48px;
+        height: 24px;
+        border-radius: 5px;
+        overflow: hidden;
+        border: 1px solid #64748b;
+        vertical-align: middle;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+    }
+    .waku-left {
+        width: 50%;
+        height: 100%;
+    }
+    .waku-right {
+        width: 50%;
+        height: 100%;
+        background: #ffffff;
+        color: #111827;
+        font-weight: 800;
+        font-size: 0.85rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .entry-html-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #ffffff;
+        border-radius: 10px;
+        overflow: hidden;
+        font-size: 0.9rem;
+        margin-bottom: 12px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+    }
+    .entry-html-table th {
+        background: #e9f1ec;
+        color: #0f3d2e;
+        font-weight: 700;
+        padding: 8px 10px;
+        text-align: left;
+        border-bottom: 2px solid #cbd5e1;
+    }
+    .entry-html-table td {
+        padding: 7px 10px;
+        border-bottom: 1px solid #eef2f6;
+        color: #1e293b;
+    }
+    .entry-html-table tr:hover td {
+        background: #f8faf9;
+    }
+    .unified-head {
+        background: #e9f1ec;
+        color: #0f3d2e;
+        font-weight: 700;
+        font-size: 0.88rem;
+        padding: 8px 10px;
+        border-bottom: 2px solid #cbd5e1;
+        border-radius: 8px 8px 0 0;
+    }
+    .unified-row {
+        padding: 5px 10px;
+        border-bottom: 1px solid #e2e8f0;
+        border-radius: 4px;
+    }
+    .unified-cell-txt {
+        font-size: 0.9rem;
+        color: #1e293b;
+        padding-top: 6px;
+    }
+    .bet-slot-card {
+        background: #ffffff;
+        border: 1px solid #dce6e0;
+        border-left: 4px solid #1b5e43;
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin-bottom: 10px;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    }
+    .kawada-hero {
+        background: linear-gradient(135deg, #111827 0%, #1f2937 50%, #7c2d12 100%);
+        border: 2px solid #f59e0b;
+        border-radius: 16px;
+        padding: 18px 24px;
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        color: #ffffff;
+        box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+    }
+    .kawada-avatar {
+        width: 110px;
+        height: 110px;
+        border-radius: 50%;
+        border: 3px solid #f59e0b;
+        object-fit: cover;
+        background: radial-gradient(circle at 30% 30%, #fbbf24, #b45309);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 3.2rem;
+        flex-shrink: 0;
+        box-shadow: 0 4px 12px rgba(245, 158, 11, 0.4);
+    }
+    .kawada-tag {
+        background: #f59e0b;
+        color: #111827;
+        font-weight: 800;
+        font-size: 0.78rem;
+        padding: 3px 10px;
+        border-radius: 999px;
+        display: inline-block;
+        margin-bottom: 6px;
+    }
+    .kawada-name {
+        font-size: 1.55rem;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        color: #fef3c7;
+    }
+    .kawada-quote {
+        font-size: 0.92rem;
+        color: #fde68a;
+        margin-top: 6px;
+        font-style: italic;
+    }
+    .face-box {
+        background: #ffffff;
+        border-radius: 18px;
+        padding: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 360px;
+        box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+    }
+    .face-box img {
+        width: 100%;
+        max-height: 350px;
+        object-fit: contain;
+        border-radius: 12px;
+    }
+    .face-emoji-big {
+        font-size: 11rem;
+        line-height: 1.1;
+        user-select: none;
+    }
+    .gauge-panel {
+        border-radius: 18px;
+        padding: 24px 28px;
+        min-height: 360px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        box-shadow: 0 6px 18px rgba(0,0,0,0.1);
+    }
+    .gauge-body-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        margin-top: 8px;
+    }
+    .gauge-info-col {
+        flex: 1;
+    }
+    .anger-mood-badge {
+        display: inline-block;
+        width: fit-content;
+        padding: 6px 18px;
+        border-radius: 999px;
+        font-weight: 900;
+        font-size: 1.05rem;
+        letter-spacing: 0.06em;
+        margin-bottom: 10px;
+    }
+    .anger-title {
+        font-size: 2rem;
+        font-weight: 900;
+        margin: 4px 0 12px 0;
+        letter-spacing: 0.03em;
+    }
+    .anger-meter-wrap-v {
+        width: 64px;
+        height: 230px;
+        background: rgba(15, 23, 42, 0.85);
+        border-radius: 999px;
+        padding: 6px;
+        border: 2px solid rgba(255, 255, 255, 0.38);
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: center;
+        flex-shrink: 0;
+        box-shadow: inset 0 2px 8px rgba(0,0,0,0.55);
+    }
+    .anger-meter-fill-v {
+        width: 100%;
+        border-radius: 999px;
+        transition: height 0.4s ease;
+    }
+    .badge-gold {
+        background-color: #fef3c7;
+        color: #92400e;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 0.82rem;
+        border: 1px solid #f59e0b;
+    }
+    div[data-testid="stMetric"] {
+        background-color: #ffffff;
+        border: 1px solid #dce6e0;
+        border-top: 3px solid #1b5e43;
+        padding: 12px 16px;
+        border-radius: 10px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+   .stTabs [data-baseweb="tab-list"] {
+        gap: 6px;
+        background-color: #e6eee9;
+        padding: 6px;
+        border-radius: 10px;
+    }
+    .stTabs [data-baseweb="tab"] {
+        border-radius: 8px;
+        padding: 8px 16px;
+        font-weight: 700;
+        color: #1e3a2f;
+    }
+    .stTabs [aria-selected="true"] {
+        background-color: #1b5e43 !important;
+        color: #ffffff !important;
+    }
+    div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+        font-size: 1.12rem !important;
+        font-weight: 800 !important;
+        min-height: 40px !important;
+    }
+    div[data-testid="stSelectbox"] span {
+        font-size: 1.12rem !important;
+        font-weight: 800 !important;
+        line-height: 1.3 !important;
+    }
+    ul[data-testid="stSelectboxVirtualDropdown"] li {
+        font-size: 1.15rem !important;
+        font-weight: 800 !important;
+        padding-top: 6px !important;
+        padding-bottom: 6px !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    f"""
+    <div class="hero-banner">
+        <div class="hero-title">{SITE_TITLE}</div>
+        <div class="hero-sub">競馬をみんなで楽しく</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+def render_waku_split_html(val) -> str:
+    """枠マスを左右に分割し、左を枠色・右を枠番数字にするHTML"""
+    if pd.isna(val):
+        return "-"
+    try:
+        w = int(float(val))
+    except Exception:
+        return str(val)
+    bg_color, _, border_color = WAKU_STYLES.get(w, ("#e2e8f0", "#111827", "#64748b"))
+    return (
+        f'<span class="waku-split" style="border-color:{border_color};">'
+        f'<span class="waku-left" style="background:{bg_color};"></span>'
+        f'<span class="waku-right">{w}</span>'
+        f"</span>"
+    )
+
+
+def extract_first_corner(passing_str: str):
+    if not isinstance(passing_str, str) or not passing_str.strip():
+        return np.nan
+    nums = [int(x) for x in re.findall(r"\d+", passing_str)]
+    return float(nums[0]) if nums else np.nan
+
+
+def extract_last_corner(passing_str: str):
+    if not isinstance(passing_str, str) or not passing_str.strip():
+        return np.nan
+    nums = [int(x) for x in re.findall(r"\d+", passing_str)]
+    return float(nums[-1]) if nums else np.nan
+
+
+def format_finish_badge(val) -> str:
+    if pd.isna(val):
+        return "-"
+    v = int(val)
+    if v == 1:
+        return "🥇 1着"
+    if v == 2:
+        return "🥈 2着"
+    if v == 3:
+        return "🥉 3着"
+    return f"{v}着"
+
+
+def find_image_base64(stem: str) -> tuple[str, str] | None:
+    for ext in ["jpg", "jpeg", "png", "webp"]:
+        p = Path(f"{stem}.{ext}")
+        if p.exists():
+            b64 = base64.b64encode(p.read_bytes()).decode("utf-8")
+            return ext, b64
+    return None
+
+
+def get_kawada_image_html() -> str:
+    img = find_image_base64("kawada")
+    if img:
+        ext, b64 = img
+        return f'<img src="data:image/{ext};base64,{b64}" class="kawada-avatar" />'
+    return '<div class="kawada-avatar">🏇🔥</div>'
+
+
+def get_face_display_html(gauge_val: int) -> str:
+    if gauge_val >= 8:
+        stems = ["kawada_angry", "kawada"]
+        fallback = "😡"
+    elif gauge_val >= 5:
+        stems = ["kawada_neutral", "kawada"]
+        fallback = "😐"
+    else:
+        stems = ["kawada_smile", "kawada"]
+        fallback = "😄"
+
+    for s in stems:
+        img = find_image_base64(s)
+        if img:
+            ext, b64 = img
+            return f'<img src="data:image/{ext};base64,{b64}" />'
+    return f'<div class="face-emoji-big">{fallback}</div>'
+
+
+def calc_kawada_winless_streak(kawada_df: pd.DataFrame) -> int:
+    valid = kawada_df.dropna(subset=["着順"]).copy()
+    if valid.empty:
+        return 0
+    if "race_id" in valid.columns and valid["race_id"].str.strip().ne("").any():
+        valid = valid.sort_values(["開催日", "race_id"], ascending=[True, True])
+    else:
+        valid = valid.sort_values(["開催日"], ascending=[True])
+
+    streak = 0
+    for _, row in valid.iloc[::-1].iterrows():
+        if int(row["着順"]) == 1:
+            break
+        streak += 1
+    return streak
+
+
+def load_results_df() -> pd.DataFrame:
+    if not DATA_PATH.exists():
+        return pd.DataFrame()
+    df = pd.read_csv(DATA_PATH, dtype=str).fillna("")
+    for col in ["距離", "着順", "人気", "枠番", "馬番", "上がり3F"]:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+    if "単勝オッズ" in df.columns:
+        df["単勝オッズ"] = pd.to_numeric(df["単勝オッズ"], errors="coerce")
+    if "race_id" not in df.columns:
+        df["race_id"] = ""
+    if "通過順位" in df.columns:
+        df["1角順位"] = df["通過順位"].apply(extract_first_corner)
+        df["4角順位"] = df["通過順位"].apply(extract_last_corner)
+    else:
+        df["1角順位"] = np.nan
+        df["4角順位"] = np.nan
+
+    for col in ["父", "母父"]:
+        if col not in df.columns:
+            df[col] = ""
+    df["血統ニックス"] = np.where(
+        (df["父"] != "") & (df["母父"] != ""),
+        df["父"] + " × " + df["母父"],
+        "未登録"
+    )
+    df["1着"] = (df["着順"] == 1).astype(int)
+    df["3着内"] = (df["着順"] <= 3).astype(int)
+    df["激走度"] = df["人気"] - df["着順"]
+    df["単勝払戻"] = np.where(df["着順"] == 1, df["単勝オッズ"].fillna(0.0), 0.0)
+    df["着順表示"] = df["着順"].apply(format_finish_badge)
+
+    if {"開催日", "レース名", "上がり3F"}.issubset(df.columns):
+        df["上がり順位"] = df.groupby(["開催日", "レース名"])["上がり3F"].rank(method="min", ascending=True)
+    else:
+        df["上がり順位"] = np.nan
+    return df
+
+
+def load_upcoming_df() -> pd.DataFrame:
+    if not UPCOMING_PATH.exists():
+        return pd.DataFrame()
+    df = pd.read_csv(UPCOMING_PATH, dtype=str).fillna("")
+    for col in ["距離", "枠番", "馬番"]:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+    for col in ["父", "母父"]:
+        if col not in df.columns:
+            df[col] = ""
+    return df
+
+
+def load_json(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def save_json(path: Path, data: dict) -> None:
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def summarize_group(data: pd.DataFrame, group_cols: list[str], min_runs: int = 1) -> pd.DataFrame:
+    valid = data.dropna(subset=["着順"])
+    if valid.empty:
+        return pd.DataFrame()
+    grouped = (
+        valid.groupby(group_cols, dropna=False)
+        .agg(
+            出走数=("着順", "count"),
+            勝数=("1着", "sum"),
+            複勝数=("3着内", "sum"),
+            単勝払戻合計=("単勝払戻", "sum"),
+            平均人気=("人気", "mean"),
+            平均着順=("着順", "mean"),
+            平均激走度=("激走度", "mean"),
+        )
+        .reset_index()
+    )
+    grouped = grouped[grouped["出走数"] >= min_runs].copy()
+    if grouped.empty:
+        return grouped
+    grouped["勝率(%)"] = (grouped["勝数"] / grouped["出走数"] * 100).round(1)
+    grouped["複勝率(%)"] = (grouped["複勝数"] / grouped["出走数"] * 100).round(1)
+    grouped["単勝回収率(%)"] = (grouped["単勝払戻合計"] / grouped["出走数"] * 100).round(1)
+    grouped["平均人気"] = grouped["平均人気"].round(1)
+    grouped["平均着順"] = grouped["平均着順"].round(1)
+    grouped["平均激走度"] = grouped["平均激走度"].round(2)
+    return grouped
+
+
+def calc_points_for_bet(bet_type: str, picked_nums: list[int]) -> int:
+    unique_nums = sorted(set(int(x) for x in picked_nums))
+    if bet_type in ("単勝", "複勝"):
+        return len(unique_nums)
+    if bet_type in ("馬連", "ワイド"):
+        return len(list(itertools.combinations(unique_nums, 2)))
+    if bet_type == "3連複":
+        return len(list(itertools.combinations(unique_nums, 3)))
+    return 0
+
+
+def calc_bet_payout(bet: dict, race_payouts: dict, race_results: pd.DataFrame) -> tuple[str, int, int]:
+    bet_type = bet["bet_type"]
+    selected_nums = sorted(set(int(x) for x in bet["nums"]))
+    stake_per_point = int(bet["stake"])
+
+    if bet_type in ("単勝", "複勝"):
+        combos = [(n,) for n in selected_nums]
+    elif bet_type in ("馬連", "ワイド"):
+        combos = list(itertools.combinations(selected_nums, 2))
+    elif bet_type == "3連複":
+        combos = list(itertools.combinations(selected_nums, 3))
+    else:
+        combos = []
+
+    total_stake = stake_per_point * len(combos)
+    if total_stake == 0:
+        return "買い目不足", 0, 0
+
+    if not race_payouts and race_results.empty:
+        return "結果待ち", total_stake, 0
+
+    total_return = 0
+    if race_payouts and bet_type in race_payouts:
+        for item in race_payouts[bet_type]:
+            win_set = tuple(sorted(item["nums"]))
+            pay_100 = int(item["payout"])
+            for c in combos:
+                if tuple(sorted(c)) == win_set:
+                    total_return += int(pay_100 * (stake_per_point / 100))
+        return "確定（実配当）", total_stake, total_return
+
+    if not race_results.empty and bet_type == "単勝":
+        winners = race_results[race_results["着順"] == 1]
+        for _, wr in winners.iterrows():
+            w_num = int(wr["馬番"]) if pd.notna(wr["馬番"]) else -1
+            odds = float(wr["単勝オッズ"]) if pd.notna(wr["単勝オッズ"]) else 0.0
+            for c in combos:
+                if c[0] == w_num:
+                    total_return += int(odds * stake_per_point)
+        return "確定（単勝換算）", total_stake, total_return
+
+    if not race_results.empty:
+        return "確定（実配当未取得）", total_stake, 0
+
+    return "結果待ち", total_stake, 0
+
+
+def render_entries_with_split_waku(entries_df: pd.DataFrame, cols_spec: list[tuple[str, str]]) -> None:
+    """cols_spec: [(表示ヘッダ, df列名), ...] で左右分割枠マス付きのHTML表を描画"""
+    th_html = "".join(f"<th>{hdr}</th>" for hdr, _ in cols_spec)
+    rows_html = []
+    for _, r in entries_df.iterrows():
+        tds = []
+        for _, col_name in cols_spec:
+            if col_name == "枠番":
+                tds.append(f"<td>{render_waku_split_html(r.get('枠番', np.nan))}</td>")
+            else:
+                val = r.get(col_name, "")
+                if pd.isna(val):
+                    val = ""
+                tds.append(f"<td>{val}</td>")
+        rows_html.append(f"<tr>{''.join(tds)}</tr>")
+
+    st.markdown(
+        f'<table class="entry-html-table"><thead><tr>{th_html}</tr></thead><tbody>{"".join(rows_html)}</tbody></table>',
+        unsafe_allow_html=True,
+    )
+
+
+df = load_results_df()
+upcoming_df = load_upcoming_df()
+payouts_store = load_json(PAYOUTS_PATH)
+bets_store = load_json(BETS_PATH)
+
+if "bet_rows_count" not in st.session_state:
+    st.session_state.bet_rows_count = 1
+
+# ==============================================================================
+# 大タブ（4つ）
+# ==============================================================================
+main_tab1, main_tab2, main_tab3, main_tab4 = st.tabs([
+    "予想",
+    "お馬さん",
+    "もし買っていたら...",
+    "今週の川田さん"
+])
+
+# ==============================================================================
+# 大タブ：予想
+# ==============================================================================
+with main_tab1:
+    if df.empty:
+        st.warning("race_data.csv が空です。先に `python3 fetch_race.py` でレース結果を取り込んでください。")
+    else:
+        preset = {"競馬場": [], "芝ダート": [], "距離": [], "馬場状態": [], "グレード": []}
+        if not upcoming_df.empty:
+            up_labels = ["（手動で条件を選ぶ）"] + (
+                upcoming_df["開催日"] + " " + upcoming_df["競馬場"] + " " + upcoming_df["レース名"]
+            ).unique().tolist()
+            chosen_up = st.selectbox("週末レースから条件を自動セット（任意）", up_labels, key="t1_preset")
+            if chosen_up != "（手動で条件を選ぶ）":
+                up_sub = upcoming_df[
+                    (upcoming_df["開催日"] + " " + upcoming_df["競馬場"] + " " + upcoming_df["レース名"]) == chosen_up
+                ].iloc[0]
+                if up_sub["競馬場"]:
+                    preset["競馬場"] = [up_sub["競馬場"]]
+                if up_sub["芝ダート"]:
+                    preset["芝ダート"] = [up_sub["芝ダート"]]
+                if pd.notna(up_sub["距離"]):
+                    preset["距離"] = [up_sub["距離"]]
+
+        c1, c2, c3, c4, c5, c6 = st.columns([1.2, 1, 1.2, 1, 1, 1])
+        sel_venue = c1.multiselect("競馬場", sorted([v for v in df["競馬場"].unique() if v]), default=preset["競馬場"])
+        sel_surf = c2.multiselect("芝/ダート", sorted([v for v in df["芝ダート"].unique() if v]), default=preset["芝ダート"])
+        sel_dist = c3.multiselect("距離(m)", sorted([v for v in df["距離"].dropna().unique()]), default=preset["距離"])
+        sel_cond = c4.multiselect("馬場状態", sorted([v for v in df["馬場状態"].unique() if v]), default=preset["馬場状態"])
+        sel_grade = c5.multiselect("グレード", sorted([v for v in df["グレード"].unique() if v]), default=preset["グレード"])
+        min_n = c6.number_input("最低出走数（ノイズ除外）", min_value=1, max_value=30, value=3, step=1)
+
+        cond_df = df.copy()
+        for col, vals in [
+            ("競馬場", sel_venue),
+            ("芝ダート", sel_surf),
+            ("距離", sel_dist),
+            ("馬場状態", sel_cond),
+            ("グレード", sel_grade),
+        ]:
+            if vals:
+                cond_df = cond_df[cond_df[col].isin(vals)]
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("対象レース数", f"{cond_df['レース名'].nunique()} レース")
+        m2.metric("延べ出走頭数", f"{len(cond_df):,} 頭")
+        top3_4c = cond_df[cond_df["着順"] <= 3]["4角順位"].mean()
+        m3.metric("3着内 平均4角順位", f"{top3_4c:.1f} 番手" if pd.notna(top3_4c) else "-")
+        avg_win_odds = cond_df[cond_df["着順"] == 1]["単勝オッズ"].mean()
+        m4.metric("1着平均単勝オッズ", f"{avg_win_odds:.1f} 倍" if pd.notna(avg_win_odds) else "-")
+
+        sub_j, sub_pa, sub_pop, sub_ped = st.tabs([
+            "騎手",
+            "通過順・上がり",
+            "人気",
+            "血統"
+        ])
+
+        with sub_j:
+            j_rank = summarize_group(cond_df, ["騎手名"], min_runs=int(min_n))
+            if not j_rank.empty:
+                sort_j = st.radio(
+                    "並び順",
+                    ["勝数", "複勝数", "勝率(%)", "複勝率(%)", "単勝回収率(%)", "平均激走度"],
+                    horizontal=True,
+                    key="sort_j",
+                )
+                j_rank = j_rank.sort_values([sort_j, "出走数"], ascending=[False, False])
+                st.markdown(f'<div class="section-title">騎手ランキング（最低出走数 {int(min_n)}戦以上）</div>', unsafe_allow_html=True)
+                st.dataframe(j_rank, width="stretch", height=460, hide_index=True)
+            else:
+                st.info("条件に合う騎手データがありません。「最低出走数」を下げると表示されます。")
+
+        with sub_pa:
+            t_left, t_right = st.columns(2)
+            with t_left:
+                st.markdown('<div class="section-title">4コーナー通過順位別の成績</div>', unsafe_allow_html=True)
+                cn_df = cond_df.dropna(subset=["4角順位"]).copy()
+                if not cn_df.empty:
+                    cn_df["4角順位"] = cn_df["4角順位"].astype(int)
+                    cn_rank = summarize_group(cn_df, ["4角順位"], min_runs=1).sort_values("4角順位")
+                    st.dataframe(cn_rank, width="stretch", height=320, hide_index=True)
+            with t_right:
+                st.markdown('<div class="section-title">上がり3F順位別の成績（1位〜8位）</div>', unsafe_allow_html=True)
+                ag_df = cond_df.dropna(subset=["上がり順位"]).copy()
+                if not ag_df.empty:
+                    ag_df["上がり順位"] = ag_df["上がり順位"].astype(int)
+                    ag_rank = summarize_group(ag_df[ag_df["上がり順位"] <= 8], ["上がり順位"], min_runs=1).sort_values("上がり順位")
+                    st.dataframe(ag_rank, width="stretch", height=320, hide_index=True)
+
+            st.markdown('<div class="section-title">好走馬（1〜3着）の通過順・上がり実例</div>', unsafe_allow_html=True)
+            top3_pa = cond_df[cond_df["着順"] <= 3][
+                ["開催日", "競馬場", "レース名", "着順表示", "人気", "馬名", "通過順位", "上がり3F", "上がり順位"]
+            ].sort_values("開催日", ascending=False)
+            st.dataframe(top3_pa, width="stretch", height=320, hide_index=True)
+
+        with sub_pop:
+            pop_df = cond_df.dropna(subset=["人気"]).copy()
+            if not pop_df.empty:
+                pop_df["人気"] = pop_df["人気"].astype(int)
+                p_rank = summarize_group(pop_df, ["人気"], min_runs=1).sort_values("人気")
+                st.markdown('<div class="section-title">人気別 成績・回収率一覧</div>', unsafe_allow_html=True)
+                st.dataframe(p_rank, width="stretch", height=460, hide_index=True)
+            else:
+                st.info("人気データがありません。")
+
+        with sub_ped:
+            ped_mode = st.radio("集計単位", ["父（種牡馬）", "母父", "血統ニックス（父 × 母父）"], horizontal=True)
+            ped_col = {"父（種牡馬）": "父", "母父": "母父", "血統ニックス（父 × 母父）": "血統ニックス"}[ped_mode]
+            valid_ped = cond_df[(cond_df[ped_col] != "") & (cond_df[ped_col] != "未登録")]
+            ped_rank = summarize_group(valid_ped, [ped_col], min_runs=int(min_n))
+            if not ped_rank.empty:
+                ped_rank = ped_rank.sort_values(["複勝数", "複勝率(%)", "単勝回収率(%)"], ascending=[False, False, False])
+                st.markdown(f'<div class="section-title">{ped_mode} ランキング（最低出走数 {int(min_n)}戦以上）</div>', unsafe_allow_html=True)
+                st.dataframe(ped_rank, width="stretch", height=460, hide_index=True)
+            else:
+                st.info("該当条件の血統データがまだ少ないです。「最低出走数」を下げるか `python3 fill_pedigree.py` で血統を補完してください。")
+
+
+# ==============================================================================
+# 大タブ：お馬さん
+# ==============================================================================
+with main_tab2:
+    all_horses = sorted(
+        set(df["馬名"].dropna().unique().tolist()) | set(upcoming_df["馬名"].dropna().unique().tolist() if not upcoming_df.empty else set())
+    )
+    if not all_horses:
+        st.warning("馬データがまだありません。")
+    else:
+        col_h1, col_h2 = st.columns([1.5, 1])
+        keyword = col_h1.text_input("馬名で検索（一部入力でもOK）", "")
+        matched_horses = [h for h in all_horses if keyword.strip() in h] if keyword.strip() else all_horses
+        if not matched_horses:
+            matched_horses = all_horses
+        selected_horse = col_h2.selectbox("馬を選択", matched_horses)
+
+        h_hist = df[df["馬名"] == selected_horse].sort_values("開催日", ascending=False)
+        h_up = upcoming_df[upcoming_df["馬名"] == selected_horse] if not upcoming_df.empty else pd.DataFrame()
+
+        sire_name = ""
+        bms_name = ""
+        if not h_hist.empty:
+            sire_name = h_hist["父"].replace("", np.nan).dropna().iloc[0] if not h_hist["父"].replace("", np.nan).dropna().empty else ""
+            bms_name = h_hist["母父"].replace("", np.nan).dropna().iloc[0] if not h_hist["母父"].replace("", np.nan).dropna().empty else ""
+        if not sire_name and not h_up.empty:
+            sire_name = h_up["父"].iloc[0]
+            bms_name = h_up["母父"].iloc[0]
+
+        st.markdown(
+            f"""
+            <div class="horse-profile-card">
+                <span class="badge-gold">競走馬カルテ</span>
+                <span style="font-size:1.45rem; font-weight:800; color:#0f3d2e; margin-left:10px;">{selected_horse}</span>
+                <div style="margin-top:6px; color:#334155; font-size:0.95rem;">
+                    <b>父：</b>{sire_name or '未登録'} ／ <b>母父：</b>{bms_name or '未登録'}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if not h_hist.empty:
+            hm1, hm2, hm3, hm4 = st.columns(4)
+            hm1.metric("登録データ戦績", f"{len(h_hist)} 戦（{int(h_hist['1着'].sum())}勝 / 3着内{int(h_hist['3着内'].sum())}回）")
+            avg_pos = h_hist["着順"].mean()
+            hm2.metric("平均着順", f"{avg_pos:.1f} 着" if pd.notna(avg_pos) else "-")
+            best_ag = h_hist["上がり3F"].min()
+            hm3.metric("最速上がり3F", f"{best_ag:.1f} 秒" if pd.notna(best_ag) else "-")
+            avg_4c = h_hist["4角順位"].mean()
+            hm4.metric("平均4角位置", f"{avg_4c:.1f} 番手" if pd.notna(avg_4c) else "-")
+
+        sub_tekisei, sub_h_pa, sub_seiseki = st.tabs([
+            "適正",
+            "通過順・上がり",
+            "成績"
+        ])
+
+        with sub_tekisei:
+            if h_hist.empty:
+                st.info("過去レース結果がまだ登録されていません。")
+            else:
+                v_df = summarize_group(h_hist, ["競馬場"])
+                d_df = summarize_group(h_hist, ["芝ダート", "距離"])
+                c_df = summarize_group(h_hist, ["馬場状態"])
+
+                tb1, tb2, tb3 = st.columns(3)
+                with tb1:
+                    st.markdown('<div class="section-title">競馬場別</div>', unsafe_allow_html=True)
+                    st.dataframe(v_df[["競馬場", "出走数", "勝数", "複勝数", "平均着順"]], width="stretch", height=260, hide_index=True)
+                with tb2:
+                    st.markdown('<div class="section-title">距離別</div>', unsafe_allow_html=True)
+                    st.dataframe(d_df[["芝ダート", "距離", "出走数", "勝数", "複勝数", "平均着順"]], width="stretch", height=260, hide_index=True)
+                with tb3:
+                    st.markdown('<div class="section-title">馬場状態別</div>', unsafe_allow_html=True)
+                    st.dataframe(c_df[["馬場状態", "出走数", "勝数", "複勝数", "平均着順"]], width="stretch", height=260, hide_index=True)
+
+        with sub_h_pa:
+            if h_hist.empty:
+                st.info("過去レース結果がまだ登録されていません。")
+            else:
+                st.markdown('<div class="section-title">レース別 通過順・上がり3F一覧</div>', unsafe_allow_html=True)
+                pa_cols = ["開催日", "競馬場", "レース名", "距離", "馬場状態", "着順表示", "通過順位", "上がり3F", "上がり順位"]
+                st.dataframe(h_hist[[c for c in pa_cols if c in h_hist.columns]], width="stretch", height=380, hide_index=True)
+
+        with sub_seiseki:
+            if not h_up.empty:
+                st.markdown('<div class="section-title">出走予定レース</div>', unsafe_allow_html=True)
+                render_entries_with_split_waku(
+                    h_up,
+                    [
+                        ("開催日", "開催日"),
+                        ("競馬場", "競馬場"),
+                        ("レース名", "レース名"),
+                        ("芝/ダ", "芝ダート"),
+                        ("距離", "距離"),
+                        ("枠", "枠番"),
+                        ("馬番", "馬番"),
+                        ("斤量", "斤量"),
+                        ("騎手名", "騎手名"),
+                    ],
+                )
+            if not h_hist.empty:
+                st.markdown('<div class="section-title">過去の出走成績一覧</div>', unsafe_allow_html=True)
+                hist_cols = [
+                    "開催日", "競馬場", "レース名", "芝ダート", "距離", "馬場状態",
+                    "着順表示", "人気", "単勝オッズ", "騎手名", "斤量", "タイム", "上がり3F", "通過順位"
+                ]
+                st.dataframe(h_hist[[c for c in hist_cols if c in h_hist.columns]], width="stretch", height=380, hide_index=True)
+            else:
+                st.info("過去成績がまだ登録されていません。")
+
+
+# ==============================================================================
+# 大タブ：もし買っていたら...
+# ==============================================================================
+with main_tab3:
+    sub_input, sub_check, sub_rank = st.tabs([
+        "印・買い目入力",
+        "収支・結果照合",
+        "友達ランキング"
+    ])
+
+    with sub_input:
+        if upcoming_df.empty:
+            st.info("出馬表（upcoming_entries.csv）がありません。枠順発表後に `python3 fetch_race.py` のモード2または3で取り込んでください。")
+        else:
+            p_col1, p_col2 = st.columns([1, 2])
+            player_name = p_col1.text_input("プレイヤー名（自分や友達の名前）", value="自分")
+            upcoming_df["レース表示名"] = (
+                upcoming_df["開催日"] + " | " + upcoming_df["競馬場"] + " | " + upcoming_df["レース名"] + " (" + upcoming_df["race_id"] + ")"
+            )
+            sel_race_lbl = p_col2.selectbox("対象レース", upcoming_df["レース表示名"].unique().tolist(), key="bet_race_sel")
+            r_entries = upcoming_df[upcoming_df["レース表示名"] == sel_race_lbl].copy()
+            r_id = r_entries["race_id"].iloc[0]
+            r_meta = r_entries.iloc[0]
+
+            st.markdown('<div class="section-title">出馬表 ＆ 予想印（1つの表でそのまま選択）</div>', unsafe_allow_html=True)
+
+            # ヘッダ行（枠・馬番・馬名・予想印・騎手・斤量・父・母父）
+            h_cols = st.columns([0.85, 0.7, 2.0, 1.3, 1.3, 0.75, 1.5, 1.5])
+            headers = ["枠", "馬番", "馬名", "予想印", "騎手名", "斤量", "父", "母父"]
+            for col_obj, title in zip(h_cols, headers):
+                col_obj.markdown(f'<div class="unified-head">{title}</div>', unsafe_allow_html=True)
+
+            marks_summary = {}
+            for row_i, (_, r) in enumerate(r_entries.iterrows()):
+                uma_num_str = str(int(r["馬番"])) if pd.notna(r["馬番"]) else "-"
+                uma_name = str(r["馬名"])
+                mark_key = f"unified_mark_{r_id}_{player_name}_{row_i}_{uma_name}"
+                cur_mark = st.session_state.get(mark_key, "無印")
+
+                row_bg = "#ffffff"
+                if cur_mark == "◎":
+                    row_bg = "#fef9c3"
+                elif cur_mark != "無印":
+                    row_bg = "#ecfdf5"
+
+                r_cols = st.columns([0.85, 0.7, 2.0, 1.3, 1.3, 0.75, 1.5, 1.5])
+                r_cols[0].markdown(
+                    f'<div class="unified-row" style="background:{row_bg};">{render_waku_split_html(r.get("枠番", np.nan))}</div>',
+                    unsafe_allow_html=True,
+                )
+                r_cols[1].markdown(
+                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg}; font-weight:700;">{uma_num_str}</div>',
+                    unsafe_allow_html=True,
+                )
+                r_cols[2].markdown(
+                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg}; font-weight:700;">{uma_name}</div>',
+                    unsafe_allow_html=True,
+                )
+                chosen_mark = r_cols[3].selectbox(
+                    "予想印",
+                    MARK_OPTIONS,
+                    key=mark_key,
+                    label_visibility="collapsed",
+                )
+                if chosen_mark != "無印":
+                    marks_summary[uma_name] = chosen_mark
+
+                r_cols[4].markdown(
+                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("騎手名", "")}</div>',
+                    unsafe_allow_html=True,
+                )
+                r_cols[5].markdown(
+                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("斤量", "")}</div>',
+                    unsafe_allow_html=True,
+                )
+                r_cols[6].markdown(
+                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("父", "")}</div>',
+                    unsafe_allow_html=True,
+                )
+                r_cols[7].markdown(
+                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("母父", "")}</div>',
+                    unsafe_allow_html=True,
+                )
+
+            st.markdown('<div class="section-title">仮想馬券の買い目（＋で複数同時入力OK）</div>', unsafe_allow_html=True)
+            btn_c1, btn_c2, _ = st.columns([1.2, 1.4, 3.4])
+            if btn_c1.button("＋ 買い目を追加", key="add_bet_row_btn"):
+                st.session_state.bet_rows_count += 1
+                st.rerun()
+            if st.session_state.bet_rows_count > 1 and btn_c2.button("－ 最後の行を削除", key="del_bet_row_btn"):
+                st.session_state.bet_rows_count -= 1
+                st.rerun()
+
+            horse_choices = [f"{int(r['馬番'])}: {r['馬名']}" for _, r in r_entries.iterrows() if pd.notna(r["馬番"])]
+
+            draft_bets = []
+            total_all_points = 0
+            total_all_stake = 0
+
+            for idx in range(st.session_state.bet_rows_count):
+                st.markdown(f'<div class="bet-slot-card"><b>買い目 #{idx + 1}</b></div>', unsafe_allow_html=True)
+                b1, b2, b3, b4 = st.columns([1.1, 2.2, 1.1, 1.0])
+                row_bet_type = b1.selectbox("券種", BET_TYPES, key=f"bet_type_{r_id}_{idx}")
+                row_picked_horses = b2.multiselect(
+                    "買う馬番を選択（ボックス計算）",
+                    horse_choices,
+                    key=f"bet_horses_{r_id}_{idx}",
+                )
+                row_stake = b3.number_input(
+                    "1点あたり金額（円）",
+                    min_value=100,
+                    max_value=100000,
+                    value=100,
+                    step=100,
+                    key=f"bet_stake_{r_id}_{idx}",
+                )
+                row_nums = sorted(set(int(x.split(":")[0]) for x in row_picked_horses))
+                row_pts = calc_points_for_bet(row_bet_type, row_nums)
+                row_cost = row_pts * int(row_stake)
+                b4.metric("点数 / 金額", f"{row_pts}点 / {row_cost:,}円")
+
+                total_all_points += row_pts
+                total_all_stake += row_cost
+                draft_bets.append({
+                    "bet_type": row_bet_type,
+                    "nums": row_nums,
+                    "horses": row_picked_horses,
+                    "stake": int(row_stake),
+                    "points": row_pts,
+                })
+
+            st.info(f"合計：**{st.session_state.bet_rows_count} 買い目 ／ {total_all_points} 点 ／ 仮想投資額：{total_all_stake:,} 円**")
+
+            if st.button("この印と仮想馬券をまとめて登録する", type="primary"):
+                valid_drafts = [d for d in draft_bets if d["points"] > 0]
+                if not valid_drafts:
+                    st.error("少なくとも1つの買い目で、券種に必要な頭数以上の馬を選択してください。")
+                else:
+                    bet_list = bets_store.get("bets", [])
+                    p_name = player_name.strip() or "自分"
+                    for d in valid_drafts:
+                        bet_list.append({
+                            "player": p_name,
+                            "race_id": r_id,
+                            "開催日": r_meta["開催日"],
+                            "競馬場": r_meta["競馬場"],
+                            "レース名": r_meta["レース名"],
+                            "bet_type": d["bet_type"],
+                            "nums": d["nums"],
+                            "horses": d["horses"],
+                            "stake": d["stake"],
+                            "marks": marks_summary,
+                        })
+                    bets_store["bets"] = bet_list
+                    save_json(BETS_PATH, bets_store)
+                    st.success(f"{p_name} さんの仮想馬券を {len(valid_drafts)} 件（合計 {total_all_stake:,}円）登録しました！")
+
+    with sub_check:
+        bet_list = bets_store.get("bets", [])
+        if not bet_list:
+            st.info("まだ仮想馬券が登録されていません。「印・買い目入力」から登録してみてください。")
+        else:
+            calc_rows = []
+            for idx, b in enumerate(bet_list):
+                rid = b["race_id"]
+                rp = payouts_store.get(rid, {}).get("payouts", {})
+                r_res = df[df["race_id"] == rid] if ("race_id" in df.columns and not df.empty) else pd.DataFrame()
+                if r_res.empty and not df.empty and b.get("開催日") and b.get("レース名"):
+                    r_res = df[(df["開催日"] == b["開催日"]) & (df["レース名"] == b["レース名"])]
+
+                status, inv, ret = calc_bet_payout(b, rp, r_res)
+                marks_txt = " ".join(f"{v}{k}" for k, v in b.get("marks", {}).items())
+                calc_rows.append({
+                    "No": idx + 1,
+                    "プレイヤー": b["player"],
+                    "開催日": b.get("開催日", ""),
+                    "レース名": b.get("レース名", rid),
+                    "予想印": marks_txt or "-",
+                    "券種": b["bet_type"],
+                    "買い目馬番": "-".join(str(x) for x in b["nums"]),
+                    "状態": status,
+                    "投資額(円)": inv,
+                    "回収額(円)": ret,
+                    "収支(円)": ret - inv,
+                })
+
+            res_df = pd.DataFrame(calc_rows)
+            st.dataframe(res_df, width="stretch", height=360, hide_index=True)
+
+            if st.button("登録データをすべてリセットする"):
+                save_json(BETS_PATH, {"bets": []})
+                st.rerun()
+
+    with sub_rank:
+        bet_list = bets_store.get("bets", [])
+        if not bet_list:
+            st.info("まだ対戦データがありません。")
+        else:
+            rank_rows = []
+            for b in bet_list:
+                rid = b["race_id"]
+                rp = payouts_store.get(rid, {}).get("payouts", {})
+                r_res = df[df["race_id"] == rid] if ("race_id" in df.columns and not df.empty) else pd.DataFrame()
+                status, inv, ret = calc_bet_payout(b, rp, r_res)
+                if status.startswith("確定"):
+                    rank_rows.append({
+                        "プレイヤー": b["player"],
+                        "投資額": inv,
+                        "回収額": ret,
+                        "的中": 1 if ret > 0 else 0,
+                        "レース数": 1,
+                    })
+            if not rank_rows:
+                st.info("結果確定済みの仮想馬券がまだありません。レース後に `python3 fetch_race.py` モード1で結果を取り込むとランキングが集計されます。")
+            else:
+                rdf = pd.DataFrame(rank_rows)
+                board = (
+                    rdf.groupby("プレイヤー")
+                    .agg(
+                        参加数=("レース数", "sum"),
+                        的中数=("的中", "sum"),
+                        総投資額=("投資額", "sum"),
+                        総回収額=("回収額", "sum"),
+                    )
+                    .reset_index()
+                )
+                board["収支(円)"] = board["総回収額"] - board["総投資額"]
+                board["回収率(%)"] = (board["総回収額"] / board["総投資額"] * 100).round(1)
+                board["的中率(%)"] = (board["的中数"] / board["参加数"] * 100).round(1)
+                board = board.sort_values(["回収率(%)", "収支(円)"], ascending=[False, False]).reset_index(drop=True)
+                board.insert(0, "順位", [f"👑 {i+1}位" if i == 0 else f"{i+1}位" for i in range(len(board))])
+
+                st.dataframe(board, width="stretch", height=300, hide_index=True)
+
+
+# ==============================================================================
+# 大タブ：今週の川田さん
+# ==============================================================================
+with main_tab4:
+    avatar_html = get_kawada_image_html()
+    st.markdown(
+        f"""
+        <div class="kawada-hero">
+            {avatar_html}
+            <div>
+                <div class="kawada-tag">JOCKEY KING</div>
+                <div class="kawada-name">川田 将雅（Yuga Kawada） のデータルーム</div>
+                <div class="kawada-quote">「馬の力を信じ、ただ真っ直ぐ勝利へ導くのみ」 — 今週も川田から目が離せない</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    kawada_df = df[df["騎手名"].str.contains("川田", na=False)] if not df.empty else pd.DataFrame()
+
+    sub_up_k, sub_cond_k, sub_anger_k = st.tabs([
+        "今週の騎乗予定",
+        "川田将雅 条件別成績",
+        "川田の怒りゲージ"
+    ])
+
+    with sub_up_k:
+        st.caption("枠順発表後に `python3 fetch_race.py` のモード3を実行すると、今週の川田騎手の騎乗予定が一括で入ります。")
+        if upcoming_df.empty:
+            st.info("出馬表データ（upcoming_entries.csv）がまだありません。")
+        else:
+            kawada_up = upcoming_df[upcoming_df["騎手名"].str.contains("川田", na=False)]
+            if kawada_up.empty:
+                st.info("現在登録されている出馬表の中に川田騎手の騎乗予定がありません。")
+            else:
+                render_entries_with_split_waku(
+                    kawada_up,
+                    [
+                        ("開催日", "開催日"),
+                        ("競馬場", "競馬場"),
+                        ("レース名", "レース名"),
+                        ("グレード", "グレード"),
+                        ("芝/ダ", "芝ダート"),
+                        ("距離", "距離"),
+                        ("枠", "枠番"),
+                        ("馬番", "馬番"),
+                        ("馬名", "馬名"),
+                        ("性齢", "性齢"),
+                        ("斤量", "斤量"),
+                        ("調教師", "調教師"),
+                        ("父", "父"),
+                        ("母父", "母父"),
+                    ],
+                )
+
+    with sub_cond_k:
+        if kawada_df.empty:
+            st.info("保存されている過去データに川田騎手の騎乗記録がまだありません。")
+        else:
+            valid_k = kawada_df.dropna(subset=["着順"])
+            tot_k = len(valid_k)
+            wk = valid_k["1着"].sum()
+            pk = valid_k["3着内"].sum()
+            reck = valid_k["単勝払戻"].sum() / tot_k * 100 if tot_k else 0.0
+
+            km1, km2, km3, km4 = st.columns(4)
+            km1.metric("総騎乗数（登録データ内）", f"{tot_k} 戦")
+            km2.metric("勝率", f"{wk / tot_k * 100:.1f}%")
+            km3.metric("複勝率（3着内）", f"{pk / tot_k * 100:.1f}%")
+            km4.metric("単勝回収率", f"{reck:.1f}%")
+
+            kv_df = summarize_group(kawada_df, ["競馬場"]).sort_values("勝率(%)", ascending=False)
+            kd_df = summarize_group(kawada_df, ["芝ダート", "距離"]).sort_values(["芝ダート", "距離"])
+
+            kt1, kt2 = st.columns(2)
+            with kt1:
+                st.markdown('<div class="section-title">競馬場別の成績</div>', unsafe_allow_html=True)
+                st.dataframe(kv_df, width="stretch", height=320, hide_index=True)
+            with kt2:
+                st.markdown('<div class="section-title">コース・距離別の成績</div>', unsafe_allow_html=True)
+                st.dataframe(kd_df, width="stretch", height=320, hide_index=True)
+
+    with sub_anger_k:
+        streak = calc_kawada_winless_streak(kawada_df) if not kawada_df.empty else 0
+        gauge_val = min(streak, 10)
+        pct = gauge_val * 10
+        face_html = get_face_display_html(gauge_val)
+
+        if gauge_val >= 8:
+            panel_bg = "linear-gradient(135deg, #450a0a 0%, #991b1b 100%)"
+            border_col = "#ef4444"
+            text_col = "#ffffff"
+            badge_bg = "#fef08a"
+            badge_fg = "#991b1b"
+            mood_label = "怒り"
+            headline = "怒りの川田"
+            fill_grad = "linear-gradient(0deg, #f97316, #ef4444, #ff0000)"
+        elif gauge_val >= 5:
+            panel_bg = "linear-gradient(135deg, #1e293b 0%, #334155 100%)"
+            border_col = "#cbd5e1"
+            text_col = "#f8fafc"
+            badge_bg = "#e2e8f0"
+            badge_fg = "#0f172a"
+            mood_label = "真顔"
+            headline = "顔から笑顔が消えた"
+            fill_grad = "linear-gradient(0deg, #eab308, #f97316)"
+        else:
+            panel_bg = "linear-gradient(135deg, #064e3b 0%, #047857 100%)"
+            border_col = "#34d399"
+            text_col = "#ffffff"
+            badge_bg = "#fef3c7"
+            badge_fg = "#065f46"
+            mood_label = "ニコニコ"
+            headline = "調子がいいぞ！"
+            fill_grad = "linear-gradient(0deg, #34d399, #a3e635)"
+
+        left_face, right_gauge = st.columns([1, 1.4])
+        with left_face:
+            st.markdown(
+                f"""
+                <div class="face-box" style="border:3px solid {border_col};">
+                    {face_html}
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        with right_gauge:
+            st.markdown(
+                f"""
+                <div class="gauge-panel" style="background:{panel_bg}; border:3px solid {border_col}; color:{text_col};">
+                    <div class="anger-mood-badge" style="background:{badge_bg}; color:{badge_fg};">{mood_label}</div>
+                    <div class="gauge-body-row">
+                        <div class="gauge-info-col">
+                            <div class="anger-title">{headline}</div>
+                            <div style="font-size:1.05rem; font-weight:700; margin-top:8px; opacity:0.95;">
+                            </div>
+                        </div>
+                        <div class="anger-meter-wrap-v">
+                            <div class="anger-meter-fill-v" style="height:{pct}%; background:{fill_grad};"></div>
+                        </div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
