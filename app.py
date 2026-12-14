@@ -33,7 +33,7 @@ WAKU_STYLES = {
 st.set_page_config(page_title=SITE_TITLE, layout="wide")
 
 # ==============================================================================
-# カスタムCSS（英数字 Century / 日本語 ヒラギノ明朝・タブ風ナビゲーション）
+# カスタムCSS（英数字 Century / 日本語 ヒラギノ明朝・タブ風ナビ・当選カード）
 # ==============================================================================
 st.markdown(
     """
@@ -222,6 +222,31 @@ st.markdown(
         margin-bottom: 8px;
         box-shadow: 0 1px 4px rgba(0,0,0,0.04);
     }
+    .win-ticket-card {
+        background: linear-gradient(135deg, #fffdf5 0%, #fef3c7 55%, #ecfdf5 100%);
+        border: 2px solid #d4af37;
+        border-left: 7px solid #15803d;
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-bottom: 10px;
+        box-shadow: 0 4px 12px rgba(212, 175, 55, 0.22);
+    }
+    .win-badge {
+        display: inline-block;
+        background: #15803d;
+        color: #ffffff;
+        font-weight: 800;
+        font-size: 0.78rem;
+        padding: 2px 10px;
+        border-radius: 999px;
+        border: 1px solid #d4af37;
+        margin-right: 8px;
+    }
+    .win-amount {
+        font-size: 1.15rem;
+        font-weight: 900;
+        color: #0f3d2e;
+    }
     .kawada-hero {
         background: linear-gradient(135deg, #111827 0%, #1f2937 50%, #7c2d12 100%);
         border: 2px solid #f59e0b;
@@ -399,7 +424,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 初期値＆ウィジェット描画前でのページ予約反映（WidgetAlreadyInstantiatedError 対策）
+# 初期値＆ウィジェット描画前でのページ予約反映
 if "main_page_radio" not in st.session_state:
     st.session_state["main_page_radio"] = "もし買っていたら..."
 if "pred_subpage_radio" not in st.session_state:
@@ -725,11 +750,24 @@ def render_table_with_rank_borders(table_df: pd.DataFrame, cols_spec: list[tuple
     )
 
 
+# 線画サラブレッド透かし入りヒーローバナー
 st.markdown(
     f"""
-    <div class="hero-banner">
-        <div class="hero-title">{SITE_TITLE}</div>
-        <div class="hero-sub">競馬をみんなで楽しく</div>
+    <div class="hero-banner" style="position: relative; overflow: hidden;">
+        <svg viewBox="0 0 260 120" style="position:absolute; right:14px; top:50%; transform:translateY(-50%); width:210px; height:98px; opacity:0.16; pointer-events:none;" fill="none" stroke="#f3d27a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M48 96 C62 82, 78 64, 96 52 C114 40, 144 38, 174 44 L196 24 L212 28 L204 42 L222 50 L206 58 L186 56 C172 68, 162 78, 152 96" />
+            <path d="M188 26 L182 12 L194 22" />
+            <path d="M174 44 C162 32, 148 26, 134 28" />
+            <path d="M96 52 L74 88 L64 98" />
+            <path d="M112 50 L102 82 L106 98" />
+            <path d="M168 54 L182 82 L188 98" />
+            <path d="M154 56 L156 80 L146 98" />
+            <path d="M48 96 C34 86, 26 70, 30 52 C22 68, 24 86, 36 98" />
+        </svg>
+        <div style="position: relative; z-index: 1;">
+            <div class="hero-title">{SITE_TITLE}</div>
+            <div class="hero-sub">競馬をみんなで楽しく</div>
+        </div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -1288,6 +1326,33 @@ elif selected_main_page == "もし買っていたら...":
 
             res_df = pd.DataFrame(calc_rows)
             st.dataframe(res_df, width="stretch", height=360, hide_index=True)
+
+            won_rows = [r for r in calc_rows if r["回収額(円)"] > 0]
+            if won_rows:
+                st.markdown('<div class="section-title">当選した馬券</div>', unsafe_allow_html=True)
+                for w in won_rows:
+                    profit = w["収支(円)"]
+                    profit_txt = f"+{profit:,}円" if profit >= 0 else f"{profit:,}円"
+                    st.markdown(
+                        f"""
+                        <div class="win-ticket-card">
+                            <div>
+                                <span class="win-badge">的中</span>
+                                <b>{w["プレイヤー"]}</b> ／ {w["開催日"]} {w["レース名"]}
+                            </div>
+                            <div style="margin-top:6px; font-size:0.92rem; color:#1e293b;">
+                                券種：<b>{w["券種"]}</b>（{w["買い目馬番"]}） ／ 予想印：{w["予想印"]}
+                            </div>
+                            <div style="margin-top:6px;">
+                                <span class="win-amount">払戻 {w["回収額(円)"]:,}円</span>
+                                <span style="margin-left:10px; font-size:0.88rem; color:#334155;">
+                                    （投資 {w["投資額(円)"]:,}円 / 収支 {profit_txt}）
+                                </span>
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
 
             st.markdown("---")
             rst_c1, rst_c2 = st.columns(2)
