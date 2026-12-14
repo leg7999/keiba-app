@@ -67,7 +67,6 @@ st.markdown(
         color: #d8ebe2;
         margin-top: 6px;
     }
-    /* メインタブ風ラジオボタン */
     div[data-testid="stRadio"][role="radiogroup"] {
         background-color: #e6eee9;
         padding: 6px 10px;
@@ -400,21 +399,27 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-if "main_page" not in st.session_state:
-    st.session_state["main_page"] = "もし買っていたら..."
-if "pred_subpage" not in st.session_state:
-    st.session_state["pred_subpage"] = "騎手"
+# 初期値＆ウィジェット描画前でのページ予約反映（WidgetAlreadyInstantiatedError 対策）
+if "main_page_radio" not in st.session_state:
+    st.session_state["main_page_radio"] = "もし買っていたら..."
+if "pred_subpage_radio" not in st.session_state:
+    st.session_state["pred_subpage_radio"] = "騎手"
+
+if "pending_main_page" in st.session_state:
+    st.session_state["main_page_radio"] = st.session_state.pop("pending_main_page")
+if "pending_pred_subpage" in st.session_state:
+    st.session_state["pred_subpage_radio"] = st.session_state.pop("pending_pred_subpage")
 
 
 def jump_to_horse(horse_name: str) -> None:
     st.session_state["selected_horse_target"] = horse_name
-    st.session_state["main_page"] = "お馬さん"
+    st.session_state["pending_main_page"] = "お馬さん"
 
 
 def jump_to_jockey(jockey_name: str) -> None:
     st.session_state["selected_jockey_target"] = jockey_name
-    st.session_state["main_page"] = "予想"
-    st.session_state["pred_subpage"] = "騎手"
+    st.session_state["pending_main_page"] = "予想"
+    st.session_state["pending_pred_subpage"] = "騎手"
 
 
 def get_mark_row_bg(mark: str) -> str:
@@ -739,13 +744,10 @@ prev_race_map = build_prev_race_map(df)
 if "bet_rows_count" not in st.session_state:
     st.session_state.bet_rows_count = 1
 
-# ==============================================================================
-# メインナビゲーション（Python側で確実にページ遷移）
-# ==============================================================================
 selected_main_page = st.radio(
     "ページ切替",
     MAIN_PAGES,
-    key="main_page",
+    key="main_page_radio",
     horizontal=True,
     label_visibility="collapsed",
 )
@@ -804,7 +806,7 @@ if selected_main_page == "予想":
         selected_sub_p = st.radio(
             "予想サブページ",
             PRED_SUBPAGES,
-            key="pred_subpage",
+            key="pred_subpage_radio",
             horizontal=True,
             label_visibility="collapsed",
         )
