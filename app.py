@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 import streamlit as st
+import streamlit.components.v1 as components
 
 DATA_PATH = Path("race_data.csv")
 UPCOMING_PATH = Path("upcoming_entries.csv")
@@ -37,7 +38,7 @@ WAKU_STYLES = {
 st.set_page_config(page_title=SITE_TITLE, layout="wide")
 
 # ==============================================================================
-# カスタムCSS（英数字 Century / 日本語 ヒラギノ明朝・PC/スマホ両対応・馬名金枠）
+# カスタムCSS（英数字 Century / 日本語 ヒラギノ明朝・PC/スマホ両対応）
 # ==============================================================================
 st.markdown(
     """
@@ -228,48 +229,6 @@ st.markdown(
     .unified-cell-txt {
         font-size: 0.88rem;
         color: #1e293b;
-    }
-
-    /* ==========================================================================
-       出走表の「馬名」ボタン（3列目）を金色で囲む＆長い馬名・性齢が途中で切れないようにする
-       ========================================================================== */
-    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button,
-    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) [data-testid="stButton"] > button {
-        border: 2.5px solid #d4af37 !important;
-        background: linear-gradient(135deg, #fffdf5 0%, #fef9c3 100%) !important;
-        color: #0f3d2e !important;
-        font-weight: 800 !important;
-        border-radius: 8px !important;
-        box-shadow: 0 1px 5px rgba(212, 175, 55, 0.35) !important;
-        height: auto !important;
-        min-height: 38px !important;
-        padding: 5px 8px !important;
-        white-space: normal !important;
-        word-break: keep-all !important;
-        overflow-wrap: break-word !important;
-        line-height: 1.25 !important;
-        text-align: left !important;
-        justify-content: flex-start !important;
-    }
-    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button p,
-    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button div,
-    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button span {
-        white-space: normal !important;
-        overflow: visible !important;
-        text-overflow: unset !important;
-        line-height: 1.25 !important;
-        font-size: 0.88rem !important;
-    }
-    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button:disabled {
-        opacity: 1 !important;
-        border: 2.5px solid #d4af37 !important;
-        background: #fffbeb !important;
-        color: #475569 !important;
-        cursor: default !important;
-    }
-    .race-entry-list div[data-testid="stHorizontalBlock"] > div:nth-child(3) button:not(:disabled):hover {
-        background: linear-gradient(135deg, #fef08a 0%, #fde047 100%) !important;
-        border-color: #b45309 !important;
     }
 
     /* 共有コメント表示チップ */
@@ -501,9 +460,6 @@ st.markdown(
         padding-bottom: 6px !important;
     }
 
-    /* ==========================================================================
-       スマホ表示（768px以下）：横スクロールで出馬表・買い目入力を安全に表示
-       ========================================================================== */
     @media (max-width: 768px) {
         .hero-banner {
             padding: 14px 16px;
@@ -535,14 +491,6 @@ st.markdown(
         }
         .kawada-name {
             font-size: 1.2rem;
-        }
-        .race-entry-scroll-wrap {
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            padding-bottom: 8px;
-        }
-        .race-entry-scroll-wrap > div[data-testid="stVerticalBlock"] {
-            min-width: 980px;
         }
     }
     </style>
@@ -597,6 +545,56 @@ def render_waku_split_html(val) -> str:
         f'<span class="waku-left" style="background:{bg_color};"></span>'
         f'<span class="waku-right">{w}</span>'
         f"</span>"
+    )
+
+
+def apply_gold_style_to_horse_buttons(horse_labels: list[str]) -> None:
+    """出走表の馬名ボタン（ラベル一致）を金色枠＋折り返し全表示にするJS"""
+    labels_json = json.dumps(horse_labels, ensure_ascii=False)
+    components.html(
+        f"""
+        <script>
+        (function() {{
+            const targets = new Set({labels_json});
+            function styleHorseButtons() {{
+                const doc = window.parent.document;
+                if (!doc) return;
+                const btns = doc.querySelectorAll('button');
+                btns.forEach((btn) => {{
+                    const txt = (btn.innerText || btn.textContent || '').trim();
+                    if (!targets.has(txt)) return;
+                    btn.style.setProperty('border', '2.5px solid #d4af37', 'important');
+                    btn.style.setProperty('background', 'linear-gradient(135deg, #fffdf5 0%, #fef9c3 100%)', 'important');
+                    btn.style.setProperty('color', btn.disabled ? '#475569' : '#0f3d2e', 'important');
+                    btn.style.setProperty('font-weight', '800', 'important');
+                    btn.style.setProperty('border-radius', '8px', 'important');
+                    btn.style.setProperty('box-shadow', '0 1px 5px rgba(212, 175, 55, 0.35)', 'important');
+                    btn.style.setProperty('height', 'auto', 'important');
+                    btn.style.setProperty('min-height', '38px', 'important');
+                    btn.style.setProperty('padding', '5px 8px', 'important');
+                    btn.style.setProperty('white-space', 'normal', 'important');
+                    btn.style.setProperty('word-break', 'keep-all', 'important');
+                    btn.style.setProperty('overflow-wrap', 'break-word', 'important');
+                    btn.style.setProperty('line-height', '1.25', 'important');
+                    btn.style.setProperty('text-align', 'left', 'important');
+                    btn.style.setProperty('justify-content', 'flex-start', 'important');
+                    btn.style.setProperty('opacity', '1', 'important');
+                    btn.querySelectorAll('p, div, span').forEach((el) => {{
+                        el.style.setProperty('white-space', 'normal', 'important');
+                        el.style.setProperty('overflow', 'visible', 'important');
+                        el.style.setProperty('text-overflow', 'unset', 'important');
+                        el.style.setProperty('line-height', '1.25', 'important');
+                        el.style.setProperty('font-size', '0.88rem', 'important');
+                    }});
+                }});
+            }}
+            styleHorseButtons();
+            setTimeout(styleHorseButtons, 150);
+            setTimeout(styleHorseButtons, 500);
+        }})();
+        </script>
+        """,
+        height=0,
     )
 
 
@@ -1313,117 +1311,117 @@ elif selected_main_page == "もし買っていたら...":
             past_horses_set = set(df["馬名"].dropna().str.strip().tolist()) if not df.empty and "馬名" in df.columns else set()
             past_jockeys_set = set(df["騎手名"].dropna().str.strip().tolist()) if not df.empty and "騎手名" in df.columns else set()
 
-            # PCでも長い馬名・性齢が途中で切れないよう馬名列（3列目）を 2.65 に拡大
             col_widths = [0.48, 0.48, 2.65, 0.85, 1.05, 0.58, 1.35, 1.1, 1.1, 2.0]
             marks_summary = {}
             race_comments = comments_store.get(r_id, {})
             current_author = player_name.strip() or "自分"
+            rendered_horse_labels = []
 
-            st.markdown('<div class="race-entry-scroll-wrap"><div class="race-entry-list">', unsafe_allow_html=True)
-            with st.container():
-                h_cols = st.columns(col_widths)
-                headers = ["枠", "馬番", "馬名（性齢）", "印", "騎手名", "斤量", "前走", "父", "母父", "みんなのコメント"]
-                for col_obj, title in zip(h_cols, headers):
-                    col_obj.markdown(f'<div class="unified-head">{title}</div>', unsafe_allow_html=True)
+            h_cols = st.columns(col_widths)
+            headers = ["枠", "馬番", "馬名（性齢）", "印", "騎手名", "斤量", "前走", "父", "母父", "みんなのコメント"]
+            for col_obj, title in zip(h_cols, headers):
+                col_obj.markdown(f'<div class="unified-head">{title}</div>', unsafe_allow_html=True)
 
-                for row_i, (_, r) in enumerate(r_entries.iterrows()):
-                    uma_num_str = str(int(r["馬番"])) if pd.notna(r["馬番"]) else "-"
-                    uma_name = str(r["馬名"]).strip()
-                    sex_age = str(r.get("性齢", "")).strip()
-                    uma_label = f"{uma_name}（{sex_age}）" if sex_age else uma_name
-                    jockey_name = str(r.get("騎手名", "")).strip()
-                    prev_txt = prev_race_map.get(uma_name, "-")
+            for row_i, (_, r) in enumerate(r_entries.iterrows()):
+                uma_num_str = str(int(r["馬番"])) if pd.notna(r["馬番"]) else "-"
+                uma_name = str(r["馬名"]).strip()
+                sex_age = str(r.get("性齢", "")).strip()
+                uma_label = f"{uma_name}（{sex_age}）" if sex_age else uma_name
+                jockey_name = str(r.get("騎手名", "")).strip()
+                prev_txt = prev_race_map.get(uma_name, "-")
 
-                    has_horse_hist = uma_name in past_horses_set
-                    has_jockey_hist = jockey_name in past_jockeys_set
+                has_horse_hist = uma_name in past_horses_set
+                has_jockey_hist = jockey_name in past_jockeys_set
 
-                    mark_key = f"unified_mark_{r_id}_{current_author}_{row_i}_{uma_name}"
-                    cur_mark = st.session_state.get(mark_key, "無印")
-                    row_bg = get_mark_row_bg(cur_mark)
+                mark_key = f"unified_mark_{r_id}_{current_author}_{row_i}_{uma_name}"
+                cur_mark = st.session_state.get(mark_key, "無印")
+                row_bg = get_mark_row_bg(cur_mark)
 
-                    r_cols = st.columns(col_widths)
-                    r_cols[0].markdown(
-                        f'<div class="unified-row" style="background:{row_bg};">{render_waku_split_html(r.get("枠番", np.nan))}</div>',
-                        unsafe_allow_html=True,
-                    )
-                    r_cols[1].markdown(
-                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg}; font-weight:700;">{uma_num_str}</div>',
-                        unsafe_allow_html=True,
-                    )
+                r_cols = st.columns(col_widths)
+                r_cols[0].markdown(
+                    f'<div class="unified-row" style="background:{row_bg};">{render_waku_split_html(r.get("枠番", np.nan))}</div>',
+                    unsafe_allow_html=True,
+                )
+                r_cols[1].markdown(
+                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg}; font-weight:700;">{uma_num_str}</div>',
+                    unsafe_allow_html=True,
+                )
 
-                    horse_btn_label = uma_label if has_horse_hist else f"{uma_label}（未登録）"
-                    if r_cols[2].button(
-                        horse_btn_label,
-                        key=f"u_horse_jump_{r_id}_{row_i}_{uma_name}",
-                        disabled=not has_horse_hist,
+                horse_btn_label = uma_label if has_horse_hist else f"{uma_label}（未登録）"
+                rendered_horse_labels.append(horse_btn_label)
+                if r_cols[2].button(
+                    horse_btn_label,
+                    key=f"u_horse_jump_{r_id}_{row_i}_{uma_name}",
+                    disabled=not has_horse_hist,
+                    width="stretch",
+                ):
+                    jump_to_horse(uma_name)
+                    st.rerun()
+
+                chosen_mark = r_cols[3].selectbox(
+                    "予想印",
+                    MARK_OPTIONS,
+                    key=mark_key,
+                    label_visibility="collapsed",
+                )
+                if chosen_mark != "無印":
+                    marks_summary[uma_name] = chosen_mark
+
+                if jockey_name:
+                    if r_cols[4].button(
+                        jockey_name,
+                        key=f"u_jockey_jump_{r_id}_{row_i}_{jockey_name}",
+                        disabled=not has_jockey_hist,
                         width="stretch",
                     ):
-                        jump_to_horse(uma_name)
+                        jump_to_jockey(jockey_name)
                         st.rerun()
+                else:
+                    r_cols[4].markdown(f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">-</div>', unsafe_allow_html=True)
 
-                    chosen_mark = r_cols[3].selectbox(
-                        "予想印",
-                        MARK_OPTIONS,
-                        key=mark_key,
-                        label_visibility="collapsed",
+                r_cols[5].markdown(
+                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("斤量", "")}</div>',
+                    unsafe_allow_html=True,
+                )
+                r_cols[6].markdown(
+                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{prev_txt}</div>',
+                    unsafe_allow_html=True,
+                )
+                r_cols[7].markdown(
+                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("父", "")}</div>',
+                    unsafe_allow_html=True,
+                )
+                r_cols[8].markdown(
+                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("母父", "")}</div>',
+                    unsafe_allow_html=True,
+                )
+
+                horse_c_dict = race_comments.get(uma_name, {})
+                my_saved_c = horse_c_dict.get(current_author, "")
+                c_input_key = f"horse_comment_{r_id}_{current_author}_{row_i}_{uma_name}"
+
+                def _on_comment_change(rid=r_id, hname=uma_name, auth=current_author, k=c_input_key):
+                    save_horse_comment(rid, hname, auth, st.session_state.get(k, ""))
+
+                r_cols[9].text_input(
+                    "コメント",
+                    value=my_saved_c,
+                    placeholder=f"{current_author}のメモ（Enterで共有）",
+                    key=c_input_key,
+                    on_change=_on_comment_change,
+                    label_visibility="collapsed",
+                )
+
+                if horse_c_dict:
+                    badges_html = "".join(
+                        f'<div class="shared-comment-box"><span class="comment-author-tag">{auth}</span>{txt}</div>'
+                        for auth, txt in horse_c_dict.items()
+                        if txt.strip()
                     )
-                    if chosen_mark != "無印":
-                        marks_summary[uma_name] = chosen_mark
+                    if badges_html:
+                        r_cols[9].markdown(badges_html, unsafe_allow_html=True)
 
-                    if jockey_name:
-                        if r_cols[4].button(
-                            jockey_name,
-                            key=f"u_jockey_jump_{r_id}_{row_i}_{jockey_name}",
-                            disabled=not has_jockey_hist,
-                            width="stretch",
-                        ):
-                            jump_to_jockey(jockey_name)
-                            st.rerun()
-                    else:
-                        r_cols[4].markdown(f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">-</div>', unsafe_allow_html=True)
-
-                    r_cols[5].markdown(
-                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("斤量", "")}</div>',
-                        unsafe_allow_html=True,
-                    )
-                    r_cols[6].markdown(
-                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{prev_txt}</div>',
-                        unsafe_allow_html=True,
-                    )
-                    r_cols[7].markdown(
-                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("父", "")}</div>',
-                        unsafe_allow_html=True,
-                    )
-                    r_cols[8].markdown(
-                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("母父", "")}</div>',
-                        unsafe_allow_html=True,
-                    )
-
-                    horse_c_dict = race_comments.get(uma_name, {})
-                    my_saved_c = horse_c_dict.get(current_author, "")
-                    c_input_key = f"horse_comment_{r_id}_{current_author}_{row_i}_{uma_name}"
-
-                    def _on_comment_change(rid=r_id, hname=uma_name, auth=current_author, k=c_input_key):
-                        save_horse_comment(rid, hname, auth, st.session_state.get(k, ""))
-
-                    r_cols[9].text_input(
-                        "コメント",
-                        value=my_saved_c,
-                        placeholder=f"{current_author}のメモ（Enterで共有）",
-                        key=c_input_key,
-                        on_change=_on_comment_change,
-                        label_visibility="collapsed",
-                    )
-
-                    if horse_c_dict:
-                        badges_html = "".join(
-                            f'<div class="shared-comment-box"><span class="comment-author-tag">{auth}</span>{txt}</div>'
-                            for auth, txt in horse_c_dict.items()
-                            if txt.strip()
-                        )
-                        if badges_html:
-                            r_cols[9].markdown(badges_html, unsafe_allow_html=True)
-            st.markdown('</div></div>', unsafe_allow_html=True)
+            apply_gold_style_to_horse_buttons(rendered_horse_labels)
 
             st.markdown('<div class="section-title">仮想馬券の買い目（＋で複数同時入力OK）</div>', unsafe_allow_html=True)
             btn_c1, btn_c2, _ = st.columns([1.2, 1.4, 3.4])
