@@ -16,7 +16,7 @@ BETS_PATH = Path("virtual_bets.json")
 BANNER_HORSE_PATH = Path("S__5603334.jpg")
 
 SITE_TITLE = "人生を豊かに"
-OWNER_PASSWORD = "hiroki"
+OWNER_PASSWORD = "owner"
 MARK_OPTIONS = ["無印", "◎", "○", "▲", "△", "★"]
 BET_TYPES = ["単勝", "複勝", "馬連", "ワイド", "3連複"]
 MAIN_PAGES = ["予想", "お馬さん", "もし買っていたら...", "今週の川田さん"]
@@ -36,7 +36,7 @@ WAKU_STYLES = {
 st.set_page_config(page_title=SITE_TITLE, layout="wide")
 
 # ==============================================================================
-# カスタムCSS（英数字 Century / 日本語 ヒラギノ明朝・タブ風ナビ・当選カード）
+# カスタムCSS（英数字 Century / 日本語 ヒラギノ明朝・PC/スマホ両対応）
 # ==============================================================================
 st.markdown(
     """
@@ -227,6 +227,9 @@ st.markdown(
     .unified-cell-txt {
         font-size: 0.88rem;
         color: #1e293b;
+    }
+    .m-lbl {
+        display: none;
     }
     .bet-slot-card {
         background: #ffffff;
@@ -434,6 +437,128 @@ st.markdown(
         padding-top: 6px !important;
         padding-bottom: 6px !important;
     }
+
+    /* ==========================================================================
+       スマホ表示（768px以下）の最適化
+       ========================================================================== */
+    @media (max-width: 768px) {
+        .hero-banner {
+            padding: 14px 16px;
+            gap: 10px;
+        }
+        .hero-title {
+            font-size: 1.38rem;
+        }
+        .hero-sub {
+            font-size: 0.8rem;
+        }
+        .hero-horse-line {
+            height: 60px;
+            max-width: 145px;
+        }
+        .entry-html-table {
+            display: block;
+            overflow-x: auto;
+            white-space: nowrap;
+        }
+        .kawada-hero {
+            padding: 14px 16px;
+            gap: 14px;
+        }
+        .kawada-avatar {
+            width: 74px;
+            height: 74px;
+            font-size: 2.2rem;
+        }
+        .kawada-name {
+            font-size: 1.2rem;
+        }
+
+        /* 「もし買っていたら...」の出馬表を1頭＝1枚のコンパクトカード化 */
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:first-of-type {
+            display: none !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            gap: 5px !important;
+            background: #ffffff !important;
+            border: 1px solid #cbd5e1 !important;
+            border-left: 5px solid #1b5e43 !important;
+            border-radius: 12px !important;
+            padding: 9px 10px !important;
+            margin-bottom: 8px !important;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div[data-testid="stColumn"],
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div[data-testid="column"] {
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+        /* 1段目：枠・馬番・馬名ボタン・印 */
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(1) {
+            flex: 0 0 42px !important;
+            width: 42px !important;
+            min-width: 42px !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(2) {
+            flex: 0 0 28px !important;
+            width: 28px !important;
+            min-width: 28px !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(3) {
+            flex: 1 1 calc(100% - 168px) !important;
+            min-width: 110px !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(4) {
+            flex: 0 0 82px !important;
+            width: 82px !important;
+            min-width: 82px !important;
+        }
+        /* 2段目：騎手ボタン・斤量・前走 */
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(5) {
+            flex: 0 0 36% !important;
+            width: 36% !important;
+            min-width: 36% !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(6) {
+            flex: 0 0 22% !important;
+            width: 22% !important;
+            min-width: 22% !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(7) {
+            flex: 1 1 38% !important;
+            min-width: 38% !important;
+        }
+        /* 3段目：父・母父 */
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(8) {
+            flex: 0 0 48% !important;
+            width: 48% !important;
+            min-width: 48% !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(9) {
+            flex: 1 1 48% !important;
+            min-width: 48% !important;
+        }
+        .unified-row {
+            min-height: 28px !important;
+            padding: 3px 6px !important;
+            border-bottom: none !important;
+            font-size: 0.8rem !important;
+        }
+        .unified-cell-txt {
+            font-size: 0.78rem !important;
+        }
+        .m-lbl {
+            display: inline !important;
+            color: #64748b;
+            font-weight: 700;
+            font-size: 0.72rem;
+            margin-right: 3px;
+        }
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -527,12 +652,9 @@ def get_extracted_horse_line_b64(img_path_str: str) -> str | None:
     arr = np.array(img, dtype=np.float32)
     r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
 
-    # 明るさ（輝度）から「白背景」を透明化し、「黒線」だけを取り出す
     brightness = (r + g + b) / 3.0
-    # 215以上はほぼ白背景として透明、それより暗い線をアルファ値に変換
     alpha = np.clip((215.0 - brightness) / 135.0, 0.0, 1.0) * 255.0
 
-    # 余白（透明だけの行・列）をトリミングしてスッキリ配置
     non_empty = alpha > 20
     if np.any(non_empty):
         ys, xs = np.where(non_empty)
@@ -540,7 +662,6 @@ def get_extracted_horse_line_b64(img_path_str: str) -> str | None:
         x0, x1 = max(0, xs.min() - 4), min(arr.shape[1], xs.max() + 5)
         alpha = alpha[y0:y1, x0:x1]
 
-    # ゴールド系の線色（#f3d27a）で輪郭を描画（黒線にしたい場合は R=20, G=20, B=20 に変更可）
     out = np.zeros((alpha.shape[0], alpha.shape[1], 4), dtype=np.uint8)
     out[:, :, 0] = 243
     out[:, :, 1] = 210
@@ -1190,84 +1311,87 @@ elif selected_main_page == "もし買っていたら...":
             past_jockeys_set = set(df["騎手名"].dropna().str.strip().tolist()) if not df.empty and "騎手名" in df.columns else set()
 
             col_widths = [0.55, 0.55, 1.9, 0.85, 1.15, 0.65, 1.65, 1.3, 1.3]
-            h_cols = st.columns(col_widths)
-            headers = ["枠", "馬番", "馬名（性齢）", "印", "騎手名", "斤量", "前走", "父", "母父"]
-            for col_obj, title in zip(h_cols, headers):
-                col_obj.markdown(f'<div class="unified-head">{title}</div>', unsafe_allow_html=True)
-
             marks_summary = {}
-            for row_i, (_, r) in enumerate(r_entries.iterrows()):
-                uma_num_str = str(int(r["馬番"])) if pd.notna(r["馬番"]) else "-"
-                uma_name = str(r["馬名"]).strip()
-                sex_age = str(r.get("性齢", "")).strip()
-                uma_label = f"{uma_name}（{sex_age}）" if sex_age else uma_name
-                jockey_name = str(r.get("騎手名", "")).strip()
-                prev_txt = prev_race_map.get(uma_name, "-")
 
-                has_horse_hist = uma_name in past_horses_set
-                has_jockey_hist = jockey_name in past_jockeys_set
+            with st.container():
+                st.markdown('<span class="race-entry-anchor"></span>', unsafe_allow_html=True)
+                h_cols = st.columns(col_widths)
+                headers = ["枠", "馬番", "馬名（性齢）", "印", "騎手名", "斤量", "前走", "父", "母父"]
+                for col_obj, title in zip(h_cols, headers):
+                    col_obj.markdown(f'<div class="unified-head">{title}</div>', unsafe_allow_html=True)
 
-                mark_key = f"unified_mark_{r_id}_{player_name}_{row_i}_{uma_name}"
-                cur_mark = st.session_state.get(mark_key, "無印")
-                row_bg = get_mark_row_bg(cur_mark)
+                for row_i, (_, r) in enumerate(r_entries.iterrows()):
+                    uma_num_str = str(int(r["馬番"])) if pd.notna(r["馬番"]) else "-"
+                    uma_name = str(r["馬名"]).strip()
+                    sex_age = str(r.get("性齢", "")).strip()
+                    uma_label = f"{uma_name}（{sex_age}）" if sex_age else uma_name
+                    jockey_name = str(r.get("騎手名", "")).strip()
+                    prev_txt = prev_race_map.get(uma_name, "-")
 
-                r_cols = st.columns(col_widths)
-                r_cols[0].markdown(
-                    f'<div class="unified-row" style="background:{row_bg};">{render_waku_split_html(r.get("枠番", np.nan))}</div>',
-                    unsafe_allow_html=True,
-                )
-                r_cols[1].markdown(
-                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg}; font-weight:700;">{uma_num_str}</div>',
-                    unsafe_allow_html=True,
-                )
+                    has_horse_hist = uma_name in past_horses_set
+                    has_jockey_hist = jockey_name in past_jockeys_set
 
-                horse_btn_label = uma_label if has_horse_hist else f"{uma_label}（未登録）"
-                if r_cols[2].button(
-                    horse_btn_label,
-                    key=f"u_horse_jump_{r_id}_{row_i}_{uma_name}",
-                    disabled=not has_horse_hist,
-                    width="stretch",
-                ):
-                    jump_to_horse(uma_name)
-                    st.rerun()
+                    mark_key = f"unified_mark_{r_id}_{player_name}_{row_i}_{uma_name}"
+                    cur_mark = st.session_state.get(mark_key, "無印")
+                    row_bg = get_mark_row_bg(cur_mark)
 
-                chosen_mark = r_cols[3].selectbox(
-                    "予想印",
-                    MARK_OPTIONS,
-                    key=mark_key,
-                    label_visibility="collapsed",
-                )
-                if chosen_mark != "無印":
-                    marks_summary[uma_name] = chosen_mark
+                    r_cols = st.columns(col_widths)
+                    r_cols[0].markdown(
+                        f'<div class="unified-row" style="background:{row_bg};">{render_waku_split_html(r.get("枠番", np.nan))}</div>',
+                        unsafe_allow_html=True,
+                    )
+                    r_cols[1].markdown(
+                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg}; font-weight:700;">{uma_num_str}</div>',
+                        unsafe_allow_html=True,
+                    )
 
-                if jockey_name:
-                    if r_cols[4].button(
-                        jockey_name,
-                        key=f"u_jockey_jump_{r_id}_{row_i}_{jockey_name}",
-                        disabled=not has_jockey_hist,
+                    horse_btn_label = uma_label if has_horse_hist else f"{uma_label}（未登録）"
+                    if r_cols[2].button(
+                        horse_btn_label,
+                        key=f"u_horse_jump_{r_id}_{row_i}_{uma_name}",
+                        disabled=not has_horse_hist,
                         width="stretch",
                     ):
-                        jump_to_jockey(jockey_name)
+                        jump_to_horse(uma_name)
                         st.rerun()
-                else:
-                    r_cols[4].markdown(f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">-</div>', unsafe_allow_html=True)
 
-                r_cols[5].markdown(
-                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("斤量", "")}</div>',
-                    unsafe_allow_html=True,
-                )
-                r_cols[6].markdown(
-                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{prev_txt}</div>',
-                    unsafe_allow_html=True,
-                )
-                r_cols[7].markdown(
-                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("父", "")}</div>',
-                    unsafe_allow_html=True,
-                )
-                r_cols[8].markdown(
-                    f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">{r.get("母父", "")}</div>',
-                    unsafe_allow_html=True,
-                )
+                    chosen_mark = r_cols[3].selectbox(
+                        "予想印",
+                        MARK_OPTIONS,
+                        key=mark_key,
+                        label_visibility="collapsed",
+                    )
+                    if chosen_mark != "無印":
+                        marks_summary[uma_name] = chosen_mark
+
+                    if jockey_name:
+                        if r_cols[4].button(
+                            jockey_name,
+                            key=f"u_jockey_jump_{r_id}_{row_i}_{jockey_name}",
+                            disabled=not has_jockey_hist,
+                            width="stretch",
+                        ):
+                            jump_to_jockey(jockey_name)
+                            st.rerun()
+                    else:
+                        r_cols[4].markdown(f'<div class="unified-row unified-cell-txt" style="background:{row_bg};">-</div>', unsafe_allow_html=True)
+
+                    r_cols[5].markdown(
+                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};"><span class="m-lbl">斤量</span>{r.get("斤量", "")}</div>',
+                        unsafe_allow_html=True,
+                    )
+                    r_cols[6].markdown(
+                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};"><span class="m-lbl">前走</span>{prev_txt}</div>',
+                        unsafe_allow_html=True,
+                    )
+                    r_cols[7].markdown(
+                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};"><span class="m-lbl">父</span>{r.get("父", "")}</div>',
+                        unsafe_allow_html=True,
+                    )
+                    r_cols[8].markdown(
+                        f'<div class="unified-row unified-cell-txt" style="background:{row_bg};"><span class="m-lbl">母父</span>{r.get("母父", "")}</div>',
+                        unsafe_allow_html=True,
+                    )
 
             st.markdown('<div class="section-title">仮想馬券の買い目（＋で複数同時入力OK）</div>', unsafe_allow_html=True)
             btn_c1, btn_c2, _ = st.columns([1.2, 1.4, 3.4])
