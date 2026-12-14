@@ -11,9 +11,10 @@ DATA_PATH = Path("race_data.csv")
 UPCOMING_PATH = Path("upcoming_entries.csv")
 PAYOUTS_PATH = Path("payouts.json")
 BETS_PATH = Path("virtual_bets.json")
+BANNER_HORSE_PATH = Path("S__5603334.jpg")
 
 SITE_TITLE = "人生を豊かに"
-OWNER_PASSWORD = "hiroki"
+OWNER_PASSWORD = "owner"
 MARK_OPTIONS = ["無印", "◎", "○", "▲", "△", "★"]
 BET_TYPES = ["単勝", "複勝", "馬連", "ワイド", "3連複"]
 MAIN_PAGES = ["予想", "お馬さん", "もし買っていたら...", "今週の川田さん"]
@@ -54,6 +55,10 @@ st.markdown(
         border-bottom: 4px solid #d4af37;
         margin-bottom: 14px;
         box-shadow: 0 4px 14px rgba(15, 61, 46, 0.18);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
     }
     .hero-title {
         font-size: 1.85rem;
@@ -66,6 +71,18 @@ st.markdown(
         font-size: 0.9rem;
         color: #d8ebe2;
         margin-top: 6px;
+    }
+    .hero-horse-img {
+        height: 88px;
+        width: auto;
+        max-width: 210px;
+        object-fit: contain;
+        background: #ffffff;
+        padding: 4px 8px;
+        border-radius: 10px;
+        border: 2px solid #d4af37;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+        flex-shrink: 0;
     }
     div[data-testid="stRadio"][role="radiogroup"] {
         background-color: #e6eee9;
@@ -503,6 +520,13 @@ def find_image_base64(stem: str) -> tuple[str, str] | None:
     return None
 
 
+def get_banner_horse_html() -> str:
+    if BANNER_HORSE_PATH.exists():
+        b64 = base64.b64encode(BANNER_HORSE_PATH.read_bytes()).decode("utf-8")
+        return f'<img src="data:image/jpeg;base64,{b64}" class="hero-horse-img" alt="バナーの馬イラスト" />'
+    return ""
+
+
 def get_kawada_image_html() -> str:
     img = find_image_base64("kawada")
     if img:
@@ -750,24 +774,15 @@ def render_table_with_rank_borders(table_df: pd.DataFrame, cols_spec: list[tuple
     )
 
 
-# 線画サラブレッド透かし入りヒーローバナー
+banner_horse_html = get_banner_horse_html()
 st.markdown(
     f"""
-    <div class="hero-banner" style="position: relative; overflow: hidden;">
-        <svg viewBox="0 0 260 120" style="position:absolute; right:14px; top:50%; transform:translateY(-50%); width:210px; height:98px; opacity:0.16; pointer-events:none;" fill="none" stroke="#f3d27a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M48 96 C62 82, 78 64, 96 52 C114 40, 144 38, 174 44 L196 24 L212 28 L204 42 L222 50 L206 58 L186 56 C172 68, 162 78, 152 96" />
-            <path d="M188 26 L182 12 L194 22" />
-            <path d="M174 44 C162 32, 148 26, 134 28" />
-            <path d="M96 52 L74 88 L64 98" />
-            <path d="M112 50 L102 82 L106 98" />
-            <path d="M168 54 L182 82 L188 98" />
-            <path d="M154 56 L156 80 L146 98" />
-            <path d="M48 96 C34 86, 26 70, 30 52 C22 68, 24 86, 36 98" />
-        </svg>
-        <div style="position: relative; z-index: 1;">
+    <div class="hero-banner">
+        <div>
             <div class="hero-title">{SITE_TITLE}</div>
             <div class="hero-sub">競馬をみんなで楽しく</div>
         </div>
+        {banner_horse_html}
     </div>
     """,
     unsafe_allow_html=True,
