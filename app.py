@@ -6,7 +6,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 DATA_PATH = Path("race_data.csv")
 UPCOMING_PATH = Path("upcoming_entries.csv")
@@ -17,6 +16,8 @@ SITE_TITLE = "人生を豊かに"
 OWNER_PASSWORD = "hiroki"
 MARK_OPTIONS = ["無印", "◎", "○", "▲", "△", "★"]
 BET_TYPES = ["単勝", "複勝", "馬連", "ワイド", "3連複"]
+MAIN_PAGES = ["予想", "お馬さん", "もし買っていたら...", "今週の川田さん"]
+PRED_SUBPAGES = ["騎手", "通過順・上がり", "人気", "血統"]
 
 WAKU_STYLES = {
     1: ("#ffffff", "#111827", "#9ca3af"),
@@ -32,7 +33,7 @@ WAKU_STYLES = {
 st.set_page_config(page_title=SITE_TITLE, layout="wide")
 
 # ==============================================================================
-# カスタムCSS（英数字 Century / 日本語 ヒラギノ明朝・メダル色行囲み・印色分け）
+# カスタムCSS（英数字 Century / 日本語 ヒラギノ明朝・タブ風ナビゲーション）
 # ==============================================================================
 st.markdown(
     """
@@ -51,7 +52,7 @@ st.markdown(
         padding: 20px 28px;
         border-radius: 14px;
         border-bottom: 4px solid #d4af37;
-        margin-bottom: 18px;
+        margin-bottom: 14px;
         box-shadow: 0 4px 14px rgba(15, 61, 46, 0.18);
     }
     .hero-title {
@@ -65,6 +66,29 @@ st.markdown(
         font-size: 0.9rem;
         color: #d8ebe2;
         margin-top: 6px;
+    }
+    /* メインタブ風ラジオボタン */
+    div[data-testid="stRadio"][role="radiogroup"] {
+        background-color: #e6eee9;
+        padding: 6px 10px;
+        border-radius: 12px;
+        margin-bottom: 12px;
+    }
+    div[data-testid="stRadio"] > div {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    div[data-testid="stRadio"] label {
+        background-color: transparent;
+        padding: 6px 14px !important;
+        border-radius: 8px !important;
+        font-weight: 700 !important;
+        color: #1e3a2f !important;
+        cursor: pointer;
+    }
+    div[data-testid="stRadio"] label:has(input:checked) {
+        background-color: #1b5e43 !important;
+        color: #ffffff !important;
     }
     .section-title {
         font-size: 1.05rem;
@@ -376,82 +400,21 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-st.markdown(
-    f"""
-    <div id="top-anchor" class="hero-banner">
-        <div class="hero-title">{SITE_TITLE}</div>
-        <div class="hero-sub">競馬をみんなで楽しく</div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+if "main_page" not in st.session_state:
+    st.session_state["main_page"] = "もし買っていたら..."
+if "pred_subpage" not in st.session_state:
+    st.session_state["pred_subpage"] = "騎手"
 
 
 def jump_to_horse(horse_name: str) -> None:
     st.session_state["selected_horse_target"] = horse_name
-    st.session_state["pending_tab_label"] = "お馬さん"
-    st.session_state["pending_subtab_label"] = None
-    st.session_state["should_scroll_top"] = True
+    st.session_state["main_page"] = "お馬さん"
 
 
 def jump_to_jockey(jockey_name: str) -> None:
     st.session_state["selected_jockey_target"] = jockey_name
-    st.session_state["pending_tab_label"] = "予想"
-    st.session_state["pending_subtab_label"] = "騎手"
-    st.session_state["should_scroll_top"] = True
-
-
-def switch_main_tab_if_requested() -> None:
-    tab_label = st.session_state.pop("pending_tab_label", None)
-    subtab_label = st.session_state.pop("pending_subtab_label", None)
-    scroll_top = st.session_state.pop("should_scroll_top", False)
-
-    if tab_label or subtab_label or scroll_top:
-        t_js = "null" if not tab_label else json.dumps(tab_label, ensure_ascii=False)
-        s_js = "null" if not subtab_label else json.dumps(subtab_label, ensure_ascii=False)
-        sc_js = "true" if scroll_top else "false"
-        components.html(
-            f"""
-            <script>
-            (function() {{
-                const doc = window.parent.document;
-                const win = window.parent;
-                const targetMain = {t_js};
-                const targetSub = {s_js};
-                const doScroll = {sc_js};
-
-                function clickTabByText(label) {{
-                    if (!label) return false;
-                    const tabs = Array.from(doc.querySelectorAll('button[data-baseweb="tab"]'));
-                    const matched = tabs.find(btn => btn.innerText.trim() === label);
-                    if (matched) {{
-                        matched.click();
-                        return true;
-                    }}
-                    return false;
-                }}
-
-                if (targetMain) {{
-                    clickTabByText(targetMain);
-                    setTimeout(() => clickTabByText(targetMain), 80);
-                    setTimeout(() => clickTabByText(targetMain), 220);
-                }}
-
-                if (targetSub) {{
-                    setTimeout(() => clickTabByText(targetSub), 140);
-                    setTimeout(() => clickTabByText(targetSub), 320);
-                }}
-
-                if (doScroll) {{
-                    setTimeout(() => {{
-                        win.scrollTo({{ top: 0, behavior: "smooth" }});
-                    }}, 180);
-                }}
-            }})();
-            </script>
-            """,
-            height=0,
-        )
+    st.session_state["main_page"] = "予想"
+    st.session_state["pred_subpage"] = "騎手"
 
 
 def get_mark_row_bg(mark: str) -> str:
@@ -757,6 +720,16 @@ def render_table_with_rank_borders(table_df: pd.DataFrame, cols_spec: list[tuple
     )
 
 
+st.markdown(
+    f"""
+    <div class="hero-banner">
+        <div class="hero-title">{SITE_TITLE}</div>
+        <div class="hero-sub">競馬をみんなで楽しく</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
 df = load_results_df()
 upcoming_df = load_upcoming_df()
 payouts_store = load_json(PAYOUTS_PATH)
@@ -767,21 +740,20 @@ if "bet_rows_count" not in st.session_state:
     st.session_state.bet_rows_count = 1
 
 # ==============================================================================
-# 大タブ（4つ）
+# メインナビゲーション（Python側で確実にページ遷移）
 # ==============================================================================
-main_tab1, main_tab2, main_tab3, main_tab4 = st.tabs([
-    "予想",
-    "お馬さん",
-    "もし買っていたら...",
-    "今週の川田さん"
-])
+selected_main_page = st.radio(
+    "ページ切替",
+    MAIN_PAGES,
+    key="main_page",
+    horizontal=True,
+    label_visibility="collapsed",
+)
 
-switch_main_tab_if_requested()
-
 # ==============================================================================
-# 大タブ：予想
+# ページ：予想
 # ==============================================================================
-with main_tab1:
+if selected_main_page == "予想":
     if df.empty:
         st.warning("race_data.csv が空です。先に `python3 fetch_race.py` でレース結果を取り込んでください。")
     else:
@@ -829,14 +801,15 @@ with main_tab1:
         avg_win_odds = cond_df[cond_df["着順"] == 1]["単勝オッズ"].mean()
         m4.metric("1着平均単勝オッズ", f"{avg_win_odds:.1f} 倍" if pd.notna(avg_win_odds) else "-")
 
-        sub_j, sub_pa, sub_pop, sub_ped = st.tabs([
-            "騎手",
-            "通過順・上がり",
-            "人気",
-            "血統"
-        ])
+        selected_sub_p = st.radio(
+            "予想サブページ",
+            PRED_SUBPAGES,
+            key="pred_subpage",
+            horizontal=True,
+            label_visibility="collapsed",
+        )
 
-        with sub_j:
+        if selected_sub_p == "騎手":
             target_j = st.session_state.pop("selected_jockey_target", None)
             if target_j:
                 st.markdown(f'<div class="section-title">{target_j} の騎手データ（条件絞り込み内・全期間比較）</div>', unsafe_allow_html=True)
@@ -888,7 +861,7 @@ with main_tab1:
             else:
                 st.info("条件に合う騎手データがありません。「最低出走数」を下げると表示されます。")
 
-        with sub_pa:
+        elif selected_sub_p == "通過順・上がり":
             t_left, t_right = st.columns(2)
             with t_left:
                 st.markdown('<div class="section-title">4コーナー通過順位別の成績</div>', unsafe_allow_html=True)
@@ -928,7 +901,7 @@ with main_tab1:
                     ],
                 )
 
-        with sub_pop:
+        elif selected_sub_p == "人気":
             pop_df = cond_df.dropna(subset=["人気"]).copy()
             if not pop_df.empty:
                 pop_df["人気"] = pop_df["人気"].astype(int)
@@ -938,8 +911,8 @@ with main_tab1:
             else:
                 st.info("人気データがありません。")
 
-        with sub_ped:
-            ped_mode = st.radio("集計単位", ["父（種牡馬）", "母父", "血統ニックス（父 × 母父）"], horizontal=True)
+        elif selected_sub_p == "血統":
+            ped_mode = st.radio("集計単位", ["父（種牡馬）", "母父", "血統ニックス（父 × 母父）"], horizontal=True, key="ped_mode_sel")
             ped_col = {"父（種牡馬）": "父", "母父": "母父", "血統ニックス（父 × 母父）": "血統ニックス"}[ped_mode]
             valid_ped = cond_df[(cond_df[ped_col] != "") & (cond_df[ped_col] != "未登録")]
             ped_rank = summarize_group(valid_ped, [ped_col], min_runs=int(min_n))
@@ -952,9 +925,9 @@ with main_tab1:
 
 
 # ==============================================================================
-# 大タブ：お馬さん
+# ページ：お馬さん
 # ==============================================================================
-with main_tab2:
+elif selected_main_page == "お馬さん":
     all_horses = sorted(
         set(df["馬名"].dropna().unique().tolist()) | set(upcoming_df["馬名"].dropna().unique().tolist() if not upcoming_df.empty else set())
     )
@@ -1101,9 +1074,9 @@ with main_tab2:
 
 
 # ==============================================================================
-# 大タブ：もし買っていたら...
+# ページ：もし買っていたら...
 # ==============================================================================
-with main_tab3:
+elif selected_main_page == "もし買っていたら...":
     sub_input, sub_check, sub_rank = st.tabs([
         "印・買い目入力",
         "収支・結果照合",
@@ -1382,9 +1355,9 @@ with main_tab3:
 
 
 # ==============================================================================
-# 大タブ：今週の川田さん
+# ページ：今週の川田さん
 # ==============================================================================
-with main_tab4:
+elif selected_main_page == "今週の川田さん":
     avatar_html = get_kawada_image_html()
     st.markdown(
         f"""
