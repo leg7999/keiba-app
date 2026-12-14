@@ -13,10 +13,11 @@ DATA_PATH = Path("race_data.csv")
 UPCOMING_PATH = Path("upcoming_entries.csv")
 PAYOUTS_PATH = Path("payouts.json")
 BETS_PATH = Path("virtual_bets.json")
+COMMENTS_PATH = Path("horse_comments.json")
 BANNER_HORSE_PATH = Path("S__5603334.jpg")
 
 SITE_TITLE = "人生を豊かに"
-OWNER_PASSWORD = "owner"
+OWNER_PASSWORD = "hiroki"
 MARK_OPTIONS = ["無印", "◎", "○", "▲", "△", "★"]
 BET_TYPES = ["単勝", "複勝", "馬連", "ワイド", "3連複"]
 MAIN_PAGES = ["予想", "お馬さん", "もし買っていたら...", "今週の川田さん"]
@@ -36,7 +37,7 @@ WAKU_STYLES = {
 st.set_page_config(page_title=SITE_TITLE, layout="wide")
 
 # ==============================================================================
-# カスタムCSS（英数字 Century / 日本語 ヒラギノ明朝・PC/スマホ両対応）
+# カスタムCSS（英数字 Century / 日本語 ヒラギノ明朝・PC/スマホ両対応・馬名金枠）
 # ==============================================================================
 st.markdown(
     """
@@ -231,6 +232,50 @@ st.markdown(
     .m-lbl {
         display: none;
     }
+
+    /* 出走表の「馬名」マス（3列目）を金色で囲む */
+    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(3) button {
+        border: 2px solid #d4af37 !important;
+        background: linear-gradient(135deg, #fffdf5 0%, #fef9c3 100%) !important;
+        color: #0f3d2e !important;
+        font-weight: 800 !important;
+        border-radius: 8px !important;
+        box-shadow: 0 1px 4px rgba(212, 175, 55, 0.28) !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(3) button:disabled {
+        opacity: 1 !important;
+        border: 2px solid #d4af37 !important;
+        background: #fffbeb !important;
+        color: #475569 !important;
+        cursor: default !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(3) button:not(:disabled):hover {
+        background: linear-gradient(135deg, #fef08a 0%, #fde047 100%) !important;
+        border-color: #b45309 !important;
+    }
+
+    /* 共有コメント表示チップ */
+    .shared-comment-box {
+        background: #f8fafc;
+        border-left: 3px solid #d4af37;
+        border-radius: 6px;
+        padding: 4px 8px;
+        margin-top: 3px;
+        font-size: 0.8rem;
+        color: #1e293b;
+        line-height: 1.4;
+    }
+    .comment-author-tag {
+        display: inline-block;
+        background: #0f3d2e;
+        color: #fef3c7;
+        font-weight: 700;
+        font-size: 0.72rem;
+        padding: 1px 6px;
+        border-radius: 4px;
+        margin-right: 5px;
+    }
+
     .bet-slot-card {
         background: #ffffff;
         border: 1px solid #dce6e0;
@@ -497,7 +542,7 @@ st.markdown(
             padding: 0 !important;
             margin: 0 !important;
         }
-        /* 1段目：枠・馬番・馬名ボタン・印 */
+        /* 1段目：枠・馬番・馬名ボタン（金枠）・印 */
         div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(1) {
             flex: 0 0 42px !important;
             width: 42px !important;
@@ -541,6 +586,13 @@ st.markdown(
         div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(9) {
             flex: 1 1 48% !important;
             min-width: 48% !important;
+        }
+        /* 4段目：みんなのコメント＆コメント入力欄（横幅いっぱい） */
+        div[data-testid="stVerticalBlock"]:has(.race-entry-anchor) > div[data-testid="stHorizontalBlock"]:not(:first-of-type) > div:nth-child(10) {
+            flex: 0 0 100% !important;
+            width: 100% !important;
+            min-width: 100% !important;
+            margin-top: 4px !important;
         }
         .unified-row {
             min-height: 28px !important;
@@ -808,6 +860,19 @@ def save_json(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def save_horse_comment(race_id: str, horse_name: str, author: str, comment_txt: str) -> None:
+    store = load_json(COMMENTS_PATH)
+    race_dict = store.setdefault(race_id, {})
+    horse_dict = race_dict.setdefault(horse_name, {})
+    clean_author = author.strip() or "自分"
+    clean_txt = comment_txt.strip()
+    if clean_txt:
+        horse_dict[clean_author] = clean_txt
+    else:
+        horse_dict.pop(clean_author, None)
+    save_json(COMMENTS_PATH, store)
+
+
 def summarize_group(data: pd.DataFrame, group_cols: list[str], min_runs: int = 1) -> pd.DataFrame:
     valid = data.dropna(subset=["着順"])
     if valid.empty:
@@ -945,6 +1010,7 @@ df = load_results_df()
 upcoming_df = load_upcoming_df()
 payouts_store = load_json(PAYOUTS_PATH)
 bets_store = load_json(BETS_PATH)
+comments_store = load_json(COMMENTS_PATH)
 prev_race_map = build_prev_race_map(df)
 
 if "bet_rows_count" not in st.session_state:
@@ -1305,18 +1371,23 @@ elif selected_main_page == "もし買っていたら...":
             r_id = r_entries["race_id"].iloc[0]
             r_meta = r_entries.iloc[0]
 
-            st.markdown('<div class="section-title">出馬表 ＆ 予想印（過去データがある馬・騎手をクリックで詳細へ）</div>', unsafe_allow_html=True)
+            hd_c1, hd_c2 = st.columns([3, 1.3])
+            hd_c1.markdown('<div class="section-title">出馬表 ＆ 予想印・共有コメント（金色枠の馬名・騎手をクリックで詳細へ）</div>', unsafe_allow_html=True)
+            if hd_c2.button("💬 みんなの最新コメントを取得", key="refresh_comments_btn"):
+                st.rerun()
 
             past_horses_set = set(df["馬名"].dropna().str.strip().tolist()) if not df.empty and "馬名" in df.columns else set()
             past_jockeys_set = set(df["騎手名"].dropna().str.strip().tolist()) if not df.empty and "騎手名" in df.columns else set()
 
-            col_widths = [0.55, 0.55, 1.9, 0.85, 1.15, 0.65, 1.65, 1.3, 1.3]
+            col_widths = [0.5, 0.5, 1.85, 0.85, 1.05, 0.6, 1.4, 1.15, 1.15, 2.1]
             marks_summary = {}
+            race_comments = comments_store.get(r_id, {})
+            current_author = player_name.strip() or "自分"
 
             with st.container():
                 st.markdown('<span class="race-entry-anchor"></span>', unsafe_allow_html=True)
                 h_cols = st.columns(col_widths)
-                headers = ["枠", "馬番", "馬名（性齢）", "印", "騎手名", "斤量", "前走", "父", "母父"]
+                headers = ["枠", "馬番", "馬名（性齢）", "印", "騎手名", "斤量", "前走", "父", "母父", "みんなのコメント"]
                 for col_obj, title in zip(h_cols, headers):
                     col_obj.markdown(f'<div class="unified-head">{title}</div>', unsafe_allow_html=True)
 
@@ -1331,7 +1402,7 @@ elif selected_main_page == "もし買っていたら...":
                     has_horse_hist = uma_name in past_horses_set
                     has_jockey_hist = jockey_name in past_jockeys_set
 
-                    mark_key = f"unified_mark_{r_id}_{player_name}_{row_i}_{uma_name}"
+                    mark_key = f"unified_mark_{r_id}_{current_author}_{row_i}_{uma_name}"
                     cur_mark = st.session_state.get(mark_key, "無印")
                     row_bg = get_mark_row_bg(cur_mark)
 
@@ -1392,6 +1463,32 @@ elif selected_main_page == "もし買っていたら...":
                         f'<div class="unified-row unified-cell-txt" style="background:{row_bg};"><span class="m-lbl">母父</span>{r.get("母父", "")}</div>',
                         unsafe_allow_html=True,
                     )
+
+                    # 10列目：共有コメント表示 ＋ 自分のコメント入力（自動保存）
+                    horse_c_dict = race_comments.get(uma_name, {})
+                    my_saved_c = horse_c_dict.get(current_author, "")
+                    c_input_key = f"horse_comment_{r_id}_{current_author}_{row_i}_{uma_name}"
+
+                    def _on_comment_change(rid=r_id, hname=uma_name, auth=current_author, k=c_input_key):
+                        save_horse_comment(rid, hname, auth, st.session_state.get(k, ""))
+
+                    r_cols[9].text_input(
+                        "コメント",
+                        value=my_saved_c,
+                        placeholder=f"{current_author}のメモ（Enterで共有）",
+                        key=c_input_key,
+                        on_change=_on_comment_change,
+                        label_visibility="collapsed",
+                    )
+
+                    if horse_c_dict:
+                        badges_html = "".join(
+                            f'<div class="shared-comment-box"><span class="comment-author-tag">{auth}</span>{txt}</div>'
+                            for auth, txt in horse_c_dict.items()
+                            if txt.strip()
+                        )
+                        if badges_html:
+                            r_cols[9].markdown(badges_html, unsafe_allow_html=True)
 
             st.markdown('<div class="section-title">仮想馬券の買い目（＋で複数同時入力OK）</div>', unsafe_allow_html=True)
             btn_c1, btn_c2, _ = st.columns([1.2, 1.4, 3.4])
