@@ -119,6 +119,41 @@ st.markdown(
         margin-top: 10px;
         margin-bottom: 10px;
     }
+    .strategy-card {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-top: 4px solid #1b5e43;
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+        min-height: 118px;
+    }
+    .strategy-card.gold {
+        border-top-color: #d4af37;
+        background: linear-gradient(180deg, #fffdf5 0%, #ffffff 100%);
+    }
+    .strategy-card.dream {
+        border-top-color: #2563eb;
+        background: linear-gradient(180deg, #eff6ff 0%, #ffffff 100%);
+    }
+    .strategy-title {
+        font-size: 1.02rem;
+        font-weight: 800;
+        color: #0f3d2e;
+        margin-bottom: 4px;
+    }
+    .strategy-desc {
+        font-size: 0.78rem;
+        color: #475569;
+        margin-bottom: 6px;
+    }
+    .strategy-targets {
+        font-size: 0.88rem;
+        font-weight: 700;
+        color: #1e293b;
+        line-height: 1.45;
+    }
     .horse-profile-card {
         background: linear-gradient(135deg, #ffffff 0%, #eef5f1 100%);
         border-left: 6px solid #1b5e43;
@@ -965,6 +1000,90 @@ def summarize_group(data: pd.DataFrame, group_cols: list[str], min_runs: int = 1
     return grouped
 
 
+def summarize_venue_surface_races(data: pd.DataFrame, min_races: int = 1) -> pd.DataFrame:
+    """競馬場 × 芝・ダート別にレース単位の実戦指標（レース数・勝ち馬平均人気・10倍超率・1番人気勝率・2,3着平均オッズ）を集計"""
+    valid = data[(data["競馬場"] != "") & (data["芝ダート"] != "") & data["着順"].notna()].copy()
+    if valid.empty:
+        return pd.DataFrame()
+
+    # レース一意キーを作成（race_idがあれば優先し、なければ開催日+競馬場+レース名）
+    rid_str = valid["race_id"].astype(str).str.strip() if "race_id" in valid.columns else pd.Series("", index=valid.index)
+    fallback_key = valid["開催日"].astype(str) + "_" + valid["競馬場"].astype(str) + "_" + valid["レース名"].astype(str)
+    valid["_race_key"] = np.where(rid_str != "", rid_str, fallback_key)
+
+    winners = valid[valid["着順"] == 1].copy()
+    fav1 = valid[valid["人気"] == 1].copy()
+    place23 = valid[valid["着順"].isin([2, 3])].copy()
+
+    # レース総数（ユニークレース数）
+    race_cnt = valid.groupby(["競馬場", "芝ダート"])["_race_key"].nunique().rename("レース数")
+
+    # 勝ち馬指標（勝ち馬の人気平均・単勝10倍超の割合）
+    winners["_over10"] = (winners["単勝オッズ"] > 10.0).astype(float)
+    win_stats = winners.groupby(["競馬場", "芝ダート"]).agg(
+        勝ち馬平均人気=("人気", "mean"),
+        _over10_sum=("_over10", "sum"),
+        _win_rows=("着順", "count"),
+    )
+
+    # 1番人気の勝率（1番人気出走レースのうち1着になった割合）
+    fav1["_fav1_win"] = (fav1["着順"] == 1).astype(float)
+    fav1_stats = fav1.groupby(["競馬場", "芝ダート"]).agg(
+        _fav1_wins=("_fav1_win", "sum"),
+        _fav1_races=("着順", "count"),
+    )
+
+    # 2・3着馬の平均オッズ
+    p23_stats = place23.groupby(["競馬場", "芝ダート"])["単勝オッズ"].mean().rename("2・3着平均オッズ")
+
+    res = pd.concat([race_cnt, win_stats, fav1_stats, p23_stats], axis=1).reset_index()
+    res = res[res["レース数"] >= min_races].copy()
+    if res.empty:
+        return pd.DataFrame()
+
+    res["単勝10倍超率(%)"] = np.where(
+        res["_win_rows"] > 0,
+        (res["_over10_sum"] / res["_win_rows"] * 100),
+        np.nan,
+    )
+    res["1番人気勝率(%)"] = np.where(
+        res["_fav1_races"] > 0,
+        (res["_fav1_wins"] / res["_fav1_races"] * 100),
+        np.nan,
+    )
+
+    res["勝ち馬平均人気"] = res["勝ち馬平均人気"].round(2)
+    res["単勝10倍超率(%)"] = res["単勝10倍超率(%)"].round(1)
+    res["1番人気勝率(%)"] = res["1番人気勝率(%)"].round(1)
+    res["2・3着平均オッズ"] = res["2・3着平均オッズ"].round(1)
+
+    return res[["競馬場", "芝ダート", "レース数", "勝ち馬平均人気", "単勝10倍超率(%)", "1番人気勝率(%)", "2・3着平均オッズ"]]
+
+
+def classify_venue_strategy(row: pd.Series, pop_threshold: float, odds23_threshold: float) -> str:
+    """
+    勝ち馬の人気平均（小さい＝人気平均が高い／大きい＝人気平均が低い）と
+    2,3着の平均オッズ（低い／高い）の組み合わせから攻略評価を返す
+    """
+    w_pop = row.get("勝ち馬平均人気", np.nan)
+    o23 = row.get("2・3着平均オッズ", np.nan)
+    if pd.isna(w_pop) or pd.isna(o23):
+        return "-"
+
+    # 勝ち馬の人気平均が高い（上位人気が勝つ＝平均人気数値が基準以下）
+    is_high_win_pop = w_pop <= pop_threshold
+    is_high_23_odds = o23 > odds23_threshold
+
+    if is_high_win_pop and not is_high_23_odds:
+        return "欲張らない"
+    elif is_high_win_pop and is_high_23_odds:
+        return "人気馬軸で流そう"
+    elif (not is_high_win_pop) and is_high_23_odds:
+        return "人気馬軸で流そう"
+    else:
+        return "夢を見よう"
+
+
 def generate_ticket_combos(
     bet_type: str,
     buy_method: str,
@@ -1257,7 +1376,7 @@ if selected_main_page == "予想":
         sel_dist = c3.multiselect("距離(m)", sorted([v for v in df["距離"].dropna().unique()]), default=preset["距離"])
         sel_cond = c4.multiselect("馬場状態", sorted([v for v in df["馬場状態"].unique() if v]), default=preset["馬場状態"])
         sel_grade = c5.multiselect("グレード", sorted([v for v in df["グレード"].unique() if v]), default=preset["グレード"])
-        min_n = c6.number_input("最低出走数（ノイズ除外）", min_value=1, max_value=30, value=3, step=1)
+        min_n = c6.number_input("最低出走/レース数", min_value=1, max_value=30, value=3, step=1)
 
         cond_df = filter_by_date_range(df.copy(), start_d, end_d)
         for col, vals in [
@@ -1299,7 +1418,7 @@ if selected_main_page == "予想":
                 st.markdown(f'<div class="section-title">騎手ランキング（最低出走数 {int(min_n)}戦以上）</div>', unsafe_allow_html=True)
                 st.dataframe(j_rank, width="stretch", height=460, hide_index=True)
             else:
-                st.info("条件に合う騎手データがありません。「最低出走数」を下げると表示されます。")
+                st.info("条件に合う騎手データがありません。「最低出走/レース数」を下げると表示されます。")
 
         elif selected_sub_p == "通過順・上がり":
             t_left, t_right = st.columns(2)
@@ -1361,46 +1480,96 @@ if selected_main_page == "予想":
                 st.markdown(f'<div class="section-title">{ped_mode} ランキング（最低出走数 {int(min_n)}戦以上）</div>', unsafe_allow_html=True)
                 st.dataframe(ped_rank, width="stretch", height=460, hide_index=True)
             else:
-                st.info("該当条件の血統データがまだ少ないです。「最低出走数」を下げるか `python3 fill_pedigree.py` で血統を補完してください。")
+                st.info("該当条件の血統データがまだ少ないです。「最低出走/レース数」を下げるか `python3 fill_pedigree.py` で血統を補完してください。")
 
         elif selected_sub_p == "競馬場・芝ダート別":
-            valid_vs = cond_df[(cond_df["競馬場"] != "") & (cond_df["芝ダート"] != "")]
-            vs_rank = summarize_group(valid_vs, ["競馬場", "芝ダート"], min_runs=int(min_n))
-            if not vs_rank.empty:
+            vs_race_df = summarize_venue_surface_races(cond_df, min_races=int(min_n))
+            if not vs_race_df.empty:
+                # 全体平均を基準に「勝ち馬人気平均（高い/低い）」と「2,3着平均オッズ（低い/高い）」を判定
+                pop_thresh = float(vs_race_df["勝ち馬平均人気"].median())
+                odds23_thresh = float(vs_race_df["2・3着平均オッズ"].median())
+                vs_race_df["買い方評価"] = vs_race_df.apply(
+                    lambda r: classify_venue_strategy(r, pop_thresh, odds23_thresh),
+                    axis=1,
+                )
+
+                def _fmt_targets(label_name: str) -> str:
+                    sub = vs_race_df[vs_race_df["買い方評価"] == label_name]
+                    if sub.empty:
+                        return "該当なし"
+                    return " ／ ".join(f"{r['競馬場']}({r['芝ダート']})" for _, r in sub.iterrows())
+
+                st.markdown(
+                    f'<div class="section-title">競馬場 × コース別 攻略タイプ評価（基準：勝ち馬平均人気 {pop_thresh:.2f}番人気 ／ 2・3着平均オッズ {odds23_thresh:.1f}倍）</div>',
+                    unsafe_allow_html=True,
+                )
+                sc1, sc2, sc3 = st.columns(3)
+                with sc1:
+                    st.markdown(
+                        f"""
+                        <div class="strategy-card gold">
+                            <div class="strategy-title">🎯 欲張らない</div>
+                            <div class="strategy-desc">勝ち馬の人気平均が高く、2・3着の平均オッズも低い（上位決着・堅実）</div>
+                            <div class="strategy-targets">{_fmt_targets("欲張らない")}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                with sc2:
+                    st.markdown(
+                        f"""
+                        <div class="strategy-card">
+                            <div class="strategy-title">🔗 人気馬軸で流そう</div>
+                            <div class="strategy-desc">2・3着の平均オッズが高くヒモ荒れ傾向（勝ち馬人気高低問わず相手広く）</div>
+                            <div class="strategy-targets">{_fmt_targets("人気馬軸で流そう")}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                with sc3:
+                    st.markdown(
+                        f"""
+                        <div class="strategy-card dream">
+                            <div class="strategy-title">🌈 夢を見よう</div>
+                            <div class="strategy-desc">勝ち馬の人気平均が低く一発があるのに、2・3着は堅め（穴頭・単勝/馬単狙い）</div>
+                            <div class="strategy-targets">{_fmt_targets("夢を見よう")}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
                 sort_vs = st.radio(
-                    "並び順",
-                    ["単勝回収率(%)", "勝率(%)", "複勝率(%)", "勝数", "平均激走度"],
+                    "ランキング並び順",
+                    ["1番人気勝率(%)", "単勝10倍超率(%)", "勝ち馬平均人気", "2・3着平均オッズ", "レース数"],
                     horizontal=True,
                     key="sort_venue_surf",
                 )
-                vs_rank_sorted = vs_rank.sort_values([sort_vs, "出走数"], ascending=[False, False]).reset_index(drop=True)
-                vs_rank_sorted.insert(0, "順位", [f"{i+1}位" for i in range(len(vs_rank_sorted))])
-                st.markdown(
-                    f'<div class="section-title">競馬場 × 芝・ダート別 回収率ランキング（最低出走数 {int(min_n)}戦以上）</div>',
-                    unsafe_allow_html=True,
-                )
-                st.dataframe(vs_rank_sorted, width="stretch", height=360, hide_index=True)
+                asc_flag = True if sort_vs == "勝ち馬平均人気" else False
 
-                st.markdown("---")
                 col_turf, col_dirt = st.columns(2)
                 with col_turf:
-                    st.markdown('<div class="section-title">🌱 芝コース 競馬場別ランキング</div>', unsafe_allow_html=True)
-                    turf_df = vs_rank[vs_rank["芝ダート"] == "芝"].sort_values([sort_vs, "出走数"], ascending=[False, False]).reset_index(drop=True)
+                    st.markdown(f'<div class="section-title">🌱 芝コース 競馬場別ランキング（{int(min_n)}R以上）</div>', unsafe_allow_html=True)
+                    turf_df = vs_race_df[vs_race_df["芝ダート"] == "芝"].sort_values(
+                        [sort_vs, "レース数"], ascending=[asc_flag, False]
+                    ).reset_index(drop=True)
                     if not turf_df.empty:
                         turf_df.insert(0, "順位", [f"{i+1}位" for i in range(len(turf_df))])
-                        st.dataframe(turf_df.drop(columns=["芝ダート"]), width="stretch", height=320, hide_index=True)
+                        st.dataframe(turf_df.drop(columns=["芝ダート"]), width="stretch", height=360, hide_index=True)
                     else:
-                        st.info("芝のデータがありません。")
+                        st.info("条件に合う芝コースのデータがありません。")
+
                 with col_dirt:
-                    st.markdown('<div class="section-title">🟤 ダートコース 競馬場別ランキング</div>', unsafe_allow_html=True)
-                    dirt_df = vs_rank[vs_rank["芝ダート"] == "ダート"].sort_values([sort_vs, "出走数"], ascending=[False, False]).reset_index(drop=True)
+                    st.markdown(f'<div class="section-title">🟤 ダートコース 競馬場別ランキング（{int(min_n)}R以上）</div>', unsafe_allow_html=True)
+                    dirt_df = vs_race_df[vs_race_df["芝ダート"] == "ダート"].sort_values(
+                        [sort_vs, "レース数"], ascending=[asc_flag, False]
+                    ).reset_index(drop=True)
                     if not dirt_df.empty:
                         dirt_df.insert(0, "順位", [f"{i+1}位" for i in range(len(dirt_df))])
-                        st.dataframe(dirt_df.drop(columns=["芝ダート"]), width="stretch", height=320, hide_index=True)
+                        st.dataframe(dirt_df.drop(columns=["芝ダート"]), width="stretch", height=360, hide_index=True)
                     else:
-                        st.info("ダートのデータがありません。")
+                        st.info("条件に合うダートコースのデータがありません。")
             else:
-                st.info("条件に合う競馬場・芝ダート別データがありません。「最低出走数」を下げると表示されます。")
+                st.info("条件に合う競馬場・芝ダート別データがありません。「最低出走/レース数」を下げると表示されます。")
 
 
 # ==============================================================================
@@ -1579,7 +1748,6 @@ elif selected_main_page == "ジョッキー":
         j_all_hist = df[df["騎手名"].str.strip() == selected_jockey].copy() if not df.empty else pd.DataFrame()
         j_up = upcoming_df[upcoming_df["騎手名"].str.strip() == selected_jockey].copy() if not upcoming_df.empty else pd.DataFrame()
 
-        # プロフィール概要カード（全期間ベースの概要）
         if not j_all_hist.empty:
             v_total = j_all_hist.dropna(subset=["着順"])
             all_runs = len(v_total)
