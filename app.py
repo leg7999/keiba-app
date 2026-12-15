@@ -25,8 +25,8 @@ OWNER_PASSWORD = "hiroki"
 MARK_OPTIONS = ["無印", "◎", "○", "▲", "△", "★"]
 BET_TYPES = ["単勝", "複勝", "馬連", "ワイド", "3連複", "3連単"]
 BUY_METHODS = ["ボックス", "流し", "フォーメーション"]
-MAIN_PAGES = ["予想", "お馬さん", "もし買っていたら...", "今週の川田さん"]
-PRED_SUBPAGES = ["騎手", "通過順・上がり", "人気", "血統"]
+MAIN_PAGES = ["予想", "お馬さん", "ジョッキー", "もし買っていたら...", "今週の川田さん"]
+PRED_SUBPAGES = ["騎手", "通過順・上がり", "人気", "血統", "競馬場・芝ダート別"]
 
 WAKU_STYLES = {
     1: ("#ffffff", "#111827", "#9ca3af"),
@@ -122,6 +122,14 @@ st.markdown(
     .horse-profile-card {
         background: linear-gradient(135deg, #ffffff 0%, #eef5f1 100%);
         border-left: 6px solid #1b5e43;
+        border-radius: 12px;
+        padding: 16px 22px;
+        margin-bottom: 14px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    .jockey-profile-card {
+        background: linear-gradient(135deg, #ffffff 0%, #fdfaf0 100%);
+        border-left: 6px solid #d4af37;
         border-radius: 12px;
         padding: 16px 22px;
         margin-bottom: 14px;
@@ -551,8 +559,7 @@ def jump_to_horse(horse_name: str) -> None:
 
 def jump_to_jockey(jockey_name: str) -> None:
     st.session_state["selected_jockey_target"] = jockey_name
-    st.session_state["pending_main_page"] = "予想"
-    st.session_state["pending_pred_subpage"] = "騎手"
+    st.session_state["pending_main_page"] = "ジョッキー"
 
 
 def get_mark_row_bg(mark: str) -> str:
@@ -1001,7 +1008,6 @@ def generate_ticket_combos(
                         seen.add(tup)
                         raw_combos.append(tup)
             elif len(axes) >= 2:
-                # 軸2頭流し（相手へ）
                 for a1, a2 in itertools.combinations(axes, 2):
                     for p in partners:
                         if p in (a1, a2):
@@ -1018,7 +1024,6 @@ def generate_ticket_combos(
                 valid_p = sorted(set(p for p in partners if p != a))
                 for p1, p2 in itertools.combinations(valid_p, 2):
                     if ordered:
-                        # 3連単1着軸流し（1着=a, 2-3着=p1,p2順列）
                         for tup in [(a, p1, p2), (a, p2, p1)]:
                             if tup not in seen:
                                 seen.add(tup)
@@ -1029,13 +1034,11 @@ def generate_ticket_combos(
                             seen.add(tup)
                             raw_combos.append(tup)
             elif len(axes) >= 2:
-                # 軸2頭流し
                 for a1, a2 in itertools.combinations(axes, 2):
                     for p in partners:
                         if p in (a1, a2):
                             continue
                         if ordered:
-                            # 3連単1-2着軸流し（1-2着=a1,a2順列, 3着=p）
                             for tup in [(a1, a2, p), (a2, a1, p)]:
                                 if tup not in seen:
                                     seen.add(tup)
@@ -1284,43 +1287,6 @@ if selected_main_page == "予想":
         )
 
         if selected_sub_p == "騎手":
-            target_j = st.session_state.pop("selected_jockey_target", None)
-            if target_j:
-                st.markdown(f'<div class="section-title">{target_j} の騎手データ（条件絞り込み内・全期間比較）</div>', unsafe_allow_html=True)
-                j_cond_df = cond_df[cond_df["騎手名"] == target_j]
-                j_all_df = df[df["騎手名"] == target_j]
-
-                if not j_all_df.empty:
-                    v_all = j_all_df.dropna(subset=["着順"])
-                    tot_a = len(v_all)
-                    w_a = int(v_all["1着"].sum())
-                    p_a = int(v_all["3着内"].sum())
-                    rec_a = (v_all["単勝払戻"].sum() / tot_a * 100) if tot_a else 0.0
-
-                    ja1, ja2, ja3, ja4 = st.columns(4)
-                    ja1.metric("全登録騎乗数", f"{tot_a}戦")
-                    ja2.metric("勝率", f"{w_a / tot_a * 100:.1f}%" if tot_a else "-")
-                    ja3.metric("複勝率（3着内）", f"{p_a / tot_a * 100:.1f}%" if tot_a else "-")
-                    ja4.metric("単勝回収率", f"{rec_a:.1f}%")
-
-                if not j_cond_df.empty:
-                    st.markdown('<div class="section-title">現在の条件での騎乗履歴</div>', unsafe_allow_html=True)
-                    render_table_with_rank_borders(
-                        j_cond_df.sort_values("開催日", ascending=False),
-                        [
-                            ("開催日", "開催日"),
-                            ("競馬場", "競馬場"),
-                            ("レース名", "レース名"),
-                            ("芝/ダ", "芝ダート"),
-                            ("距離", "距離"),
-                            ("着順", "着順表示"),
-                            ("人気", "人気"),
-                            ("馬名", "馬名"),
-                            ("単勝オッズ", "単勝オッズ"),
-                        ],
-                    )
-                st.markdown("---")
-
             j_rank = summarize_group(cond_df, ["騎手名"], min_runs=int(min_n))
             if not j_rank.empty:
                 sort_j = st.radio(
@@ -1396,6 +1362,45 @@ if selected_main_page == "予想":
                 st.dataframe(ped_rank, width="stretch", height=460, hide_index=True)
             else:
                 st.info("該当条件の血統データがまだ少ないです。「最低出走数」を下げるか `python3 fill_pedigree.py` で血統を補完してください。")
+
+        elif selected_sub_p == "競馬場・芝ダート別":
+            valid_vs = cond_df[(cond_df["競馬場"] != "") & (cond_df["芝ダート"] != "")]
+            vs_rank = summarize_group(valid_vs, ["競馬場", "芝ダート"], min_runs=int(min_n))
+            if not vs_rank.empty:
+                sort_vs = st.radio(
+                    "並び順",
+                    ["単勝回収率(%)", "勝率(%)", "複勝率(%)", "勝数", "平均激走度"],
+                    horizontal=True,
+                    key="sort_venue_surf",
+                )
+                vs_rank_sorted = vs_rank.sort_values([sort_vs, "出走数"], ascending=[False, False]).reset_index(drop=True)
+                vs_rank_sorted.insert(0, "順位", [f"{i+1}位" for i in range(len(vs_rank_sorted))])
+                st.markdown(
+                    f'<div class="section-title">競馬場 × 芝・ダート別 回収率ランキング（最低出走数 {int(min_n)}戦以上）</div>',
+                    unsafe_allow_html=True,
+                )
+                st.dataframe(vs_rank_sorted, width="stretch", height=360, hide_index=True)
+
+                st.markdown("---")
+                col_turf, col_dirt = st.columns(2)
+                with col_turf:
+                    st.markdown('<div class="section-title">🌱 芝コース 競馬場別ランキング</div>', unsafe_allow_html=True)
+                    turf_df = vs_rank[vs_rank["芝ダート"] == "芝"].sort_values([sort_vs, "出走数"], ascending=[False, False]).reset_index(drop=True)
+                    if not turf_df.empty:
+                        turf_df.insert(0, "順位", [f"{i+1}位" for i in range(len(turf_df))])
+                        st.dataframe(turf_df.drop(columns=["芝ダート"]), width="stretch", height=320, hide_index=True)
+                    else:
+                        st.info("芝のデータがありません。")
+                with col_dirt:
+                    st.markdown('<div class="section-title">🟤 ダートコース 競馬場別ランキング</div>', unsafe_allow_html=True)
+                    dirt_df = vs_rank[vs_rank["芝ダート"] == "ダート"].sort_values([sort_vs, "出走数"], ascending=[False, False]).reset_index(drop=True)
+                    if not dirt_df.empty:
+                        dirt_df.insert(0, "順位", [f"{i+1}位" for i in range(len(dirt_df))])
+                        st.dataframe(dirt_df.drop(columns=["芝ダート"]), width="stretch", height=320, hide_index=True)
+                    else:
+                        st.info("ダートのデータがありません。")
+            else:
+                st.info("条件に合う競馬場・芝ダート別データがありません。「最低出走数」を下げると表示されます。")
 
 
 # ==============================================================================
@@ -1548,6 +1553,157 @@ elif selected_main_page == "お馬さん":
 
 
 # ==============================================================================
+# ページ：ジョッキー（全騎手単体検索・成績・騎乗レース）
+# ==============================================================================
+elif selected_main_page == "ジョッキー":
+    past_jockeys = df["騎手名"].dropna().str.strip().tolist() if not df.empty and "騎手名" in df.columns else []
+    up_jockeys = upcoming_df["騎手名"].dropna().str.strip().tolist() if not upcoming_df.empty and "騎手名" in upcoming_df.columns else []
+    all_jockeys = sorted({j for j in (past_jockeys + up_jockeys) if j})
+
+    if not all_jockeys:
+        st.warning("騎手データがまだありません。")
+    else:
+        target_j = st.session_state.pop("selected_jockey_target", None)
+        col_j1, col_j2 = st.columns([1.5, 1])
+        j_keyword = col_j1.text_input("騎手名で検索（一部入力でもOK）", "")
+        matched_jockeys = [j for j in all_jockeys if j_keyword.strip() in j] if j_keyword.strip() else all_jockeys
+        if not matched_jockeys:
+            matched_jockeys = all_jockeys
+
+        default_j_idx = 0
+        if target_j and target_j in matched_jockeys:
+            default_j_idx = matched_jockeys.index(target_j)
+
+        selected_jockey = col_j2.selectbox("騎手を選択", matched_jockeys, index=default_j_idx)
+
+        j_all_hist = df[df["騎手名"].str.strip() == selected_jockey].copy() if not df.empty else pd.DataFrame()
+        j_up = upcoming_df[upcoming_df["騎手名"].str.strip() == selected_jockey].copy() if not upcoming_df.empty else pd.DataFrame()
+
+        # プロフィール概要カード（全期間ベースの概要）
+        if not j_all_hist.empty:
+            v_total = j_all_hist.dropna(subset=["着順"])
+            all_runs = len(v_total)
+            all_wins = int(v_total["1着"].sum())
+            all_top3 = int(v_total["3着内"].sum())
+            all_win_rate = (all_wins / all_runs * 100) if all_runs else 0.0
+            all_top3_rate = (all_top3 / all_runs * 100) if all_runs else 0.0
+            summary_line = (
+                f"通算登録騎乗：<b>{all_runs}戦</b>（<b>{all_wins}勝</b> / 3着内<b>{all_top3}回</b>）"
+                f" ／ 勝率 <b>{all_win_rate:.1f}%</b> ／ 複勝率 <b>{all_top3_rate:.1f}%</b>"
+                f" ／ 出走予定 <b>{len(j_up)}鞍</b>"
+            )
+        else:
+            summary_line = f"過去成績未登録 ／ 出走予定 <b>{len(j_up)}鞍</b>"
+
+        st.markdown(
+            f"""
+            <div class="jockey-profile-card">
+                <span style="font-size:1.5rem; font-weight:800; color:#0f3d2e;">🏇 {selected_jockey} 騎手</span>
+                <div style="margin-top:6px; color:#334155; font-size:0.95rem;">
+                    {summary_line}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if not j_all_hist.empty:
+            j_start_d, j_end_d = render_period_filter(j_all_hist, "single_jockey_period")
+            j_hist = filter_by_date_range(j_all_hist, j_start_d, j_end_d)
+        else:
+            j_hist = pd.DataFrame()
+
+        sub_j_cond, sub_j_races = st.tabs([
+            "条件別成績",
+            "騎乗レース一覧"
+        ])
+
+        with sub_j_cond:
+            if j_hist.empty:
+                st.info("指定した期間に該当する過去騎乗成績がありません。")
+            else:
+                valid_j = j_hist.dropna(subset=["着順"])
+                tot_j = len(valid_j)
+                wj = int(valid_j["1着"].sum())
+                pj = int(valid_j["3着内"].sum())
+                rec_j = (valid_j["単勝払戻"].sum() / tot_j * 100) if tot_j else 0.0
+                avg_pop_j = valid_j["人気"].mean()
+                avg_fin_j = valid_j["着順"].mean()
+
+                jm1, jm2, jm3, jm4, jm5, jm6 = st.columns(6)
+                jm1.metric("騎乗数（期間内）", f"{tot_j} 戦")
+                jm2.metric("勝利 / 3着内", f"{wj}勝 / {pj}回")
+                jm3.metric("勝率", f"{wj / tot_j * 100:.1f}%" if tot_j else "-")
+                jm4.metric("複勝率（3着内）", f"{pj / tot_j * 100:.1f}%" if tot_j else "-")
+                jm5.metric("単勝回収率", f"{rec_j:.1f}%" if tot_j else "-")
+                jm6.metric("平均人気 / 着順", f"{avg_pop_j:.1f} / {avg_fin_j:.1f}" if pd.notna(avg_pop_j) and pd.notna(avg_fin_j) else "-")
+
+                jv_df = summarize_group(j_hist, ["競馬場"]).sort_values(["勝数", "複勝率(%)"], ascending=[False, False])
+                jd_df = summarize_group(j_hist, ["芝ダート", "距離"]).sort_values(["芝ダート", "距離"])
+
+                jt1, jt2 = st.columns(2)
+                with jt1:
+                    st.markdown('<div class="section-title">競馬場別の成績</div>', unsafe_allow_html=True)
+                    st.dataframe(jv_df, width="stretch", height=320, hide_index=True)
+                with jt2:
+                    st.markdown('<div class="section-title">コース・距離別の成績</div>', unsafe_allow_html=True)
+                    st.dataframe(jd_df, width="stretch", height=320, hide_index=True)
+
+        with sub_j_races:
+            if not j_up.empty:
+                st.markdown('<div class="section-title">出走予定レース</div>', unsafe_allow_html=True)
+                render_table_with_rank_borders(
+                    j_up,
+                    [
+                        ("開催日", "開催日"),
+                        ("競馬場", "競馬場"),
+                        ("レース名", "レース名"),
+                        ("グレード", "グレード"),
+                        ("芝/ダ", "芝ダート"),
+                        ("距離", "距離"),
+                        ("枠", "枠番"),
+                        ("馬番", "馬番"),
+                        ("馬名", "馬名"),
+                        ("性齢", "性齢"),
+                        ("斤量", "斤量"),
+                        ("調教師", "調教師"),
+                        ("父", "父"),
+                        ("母父", "母父"),
+                    ],
+                )
+
+            if not j_hist.empty:
+                st.markdown('<div class="section-title">過去の騎乗レース一覧</div>', unsafe_allow_html=True)
+                j_race_view = j_hist.sort_values("開催日", ascending=False).copy()
+                j_race_view["馬名表示"] = np.where(
+                    j_race_view["性齢"] != "",
+                    j_race_view["馬名"] + "（" + j_race_view["性齢"] + "）",
+                    j_race_view["馬名"],
+                )
+                render_table_with_rank_borders(
+                    j_race_view,
+                    [
+                        ("開催日", "開催日"),
+                        ("競馬場", "競馬場"),
+                        ("レース名", "レース名"),
+                        ("芝/ダ", "芝ダート"),
+                        ("距離", "距離"),
+                        ("馬場", "馬場状態"),
+                        ("着順", "着順表示"),
+                        ("人気", "人気"),
+                        ("単勝オッズ", "単勝オッズ"),
+                        ("馬名（性齢）", "馬名表示"),
+                        ("斤量", "斤量"),
+                        ("タイム", "タイム"),
+                        ("上がり3F", "上がり3F"),
+                        ("通過順位", "通過順位"),
+                    ],
+                )
+            elif j_up.empty:
+                st.info("この騎手の騎乗レースデータがまだ登録されていません。")
+
+
+# ==============================================================================
 # ページ：もし買っていたら...
 # ==============================================================================
 elif selected_main_page == "もし買っていたら...":
@@ -1580,12 +1736,11 @@ elif selected_main_page == "もし買っていたら...":
                     r_meta = r_entries.iloc[0]
 
                     hd_c1, hd_c2 = st.columns([3, 1.3])
-                    hd_c1.markdown('<div class="section-title">出馬表 ＆ 予想印・共有コメント（金色枠の馬名・騎手をクリックで詳細へ）</div>', unsafe_allow_html=True)
+                    hd_c1.markdown('<div class="section-title">出馬表 ＆ 予想印・共有コメント（馬名・騎手をクリックで詳細ページへ）</div>', unsafe_allow_html=True)
                     if hd_c2.button("💬 みんなの最新コメントを取得", key=f"refresh_comments_btn_{r_id}_{tab_idx}"):
                         st.rerun()
 
                     past_horses_set = set(df["馬名"].dropna().str.strip().tolist()) if not df.empty and "馬名" in df.columns else set()
-                    past_jockeys_set = set(df["騎手名"].dropna().str.strip().tolist()) if not df.empty and "騎手名" in df.columns else set()
 
                     col_widths = [0.48, 0.48, 2.65, 0.85, 1.05, 0.58, 1.35, 1.1, 1.1, 2.0]
                     marks_summary = {}
@@ -1606,7 +1761,6 @@ elif selected_main_page == "もし買っていたら...":
                         prev_txt = prev_race_map.get(uma_name, "-")
 
                         has_horse_hist = uma_name in past_horses_set
-                        has_jockey_hist = jockey_name in past_jockeys_set
 
                         mark_key = f"unified_mark_{r_id}_{current_author}_{row_i}_{uma_name}"
                         cur_mark = st.session_state.get(mark_key, "無印")
@@ -1646,7 +1800,6 @@ elif selected_main_page == "もし買っていたら...":
                             if r_cols[4].button(
                                 jockey_name,
                                 key=f"u_jockey_jump_{r_id}_{row_i}_{jockey_name}",
-                                disabled=not has_jockey_hist,
                                 width="stretch",
                             ):
                                 jump_to_jockey(jockey_name)
