@@ -1,5 +1,5 @@
 import base64
-from datetime import datetime
+from datetime import date, datetime
 import io
 import itertools
 import json
@@ -23,7 +23,8 @@ JST = ZoneInfo("Asia/Tokyo")
 SITE_TITLE = "人生を豊かに"
 OWNER_PASSWORD = "hiroki"
 MARK_OPTIONS = ["無印", "◎", "○", "▲", "△", "★"]
-BET_TYPES = ["単勝", "複勝", "馬連", "ワイド", "3連複"]
+BET_TYPES = ["単勝", "複勝", "馬連", "ワイド", "3連複", "3連単"]
+BUY_METHODS = ["ボックス", "流し", "フォーメーション"]
 MAIN_PAGES = ["予想", "お馬さん", "もし買っていたら...", "今週の川田さん"]
 PRED_SUBPAGES = ["騎手", "通過順・上がり", "人気", "血統"]
 
@@ -264,6 +265,15 @@ st.markdown(
         padding: 10px 14px;
         margin-bottom: 8px;
         box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    }
+    .bet-summary-chip {
+        background: #f8fafc;
+        border: 1px dashed #94a3b8;
+        border-radius: 8px;
+        padding: 6px 10px;
+        margin-top: 6px;
+        font-size: 0.83rem;
+        color: #334155;
     }
     .win-ticket-card {
         background: linear-gradient(135deg, #fffdf5 0%, #fef3c7 55%, #ecfdf5 100%);
@@ -749,6 +759,91 @@ def build_prev_race_map(results_df: pd.DataFrame) -> dict[str, str]:
     return prev_map
 
 
+def parse_ymd_date(val: str) -> date | None:
+    s = str(val or "").strip()
+    m = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$", s)
+    if not m:
+        return None
+    try:
+        return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def filter_by_date_range(target_df: pd.DataFrame, start_d: date | None, end_d: date | None) -> pd.DataFrame:
+    if target_df.empty or "開催日" not in target_df.columns:
+        return target_df
+    if start_d is None and end_d is None:
+        return target_df
+    parsed = target_df["開催日"].apply(parse_ymd_date)
+    mask = pd.Series(True, index=target_df.index)
+    if start_d is not None:
+        mask = mask & parsed.apply(lambda d: d is not None and d >= start_d)
+    if end_d is not None:
+        mask = mask & parsed.apply(lambda d: d is not None and d <= end_d)
+    return target_df[mask].copy()
+
+
+def render_period_filter(source_df: pd.DataFrame, key_prefix: str) -> tuple[date | None, date | None]:
+    """開催日ベースの時期フィルタUIを描画し、(開始日, 終了日) を返す"""
+    valid_dates = sorted([d for d in source_df["開催日"].dropna().apply(parse_ymd_date) if d is not None]) if not source_df.empty and "開催日" in source_df.columns else []
+    min_d = valid_dates[0] if valid_dates else date(2020, 1, 1)
+    max_d = valid_dates[-1] if valid_dates else datetime.now(JST).date()
+    if min_d > max_d:
+        min_d, max_d = max_d, min_d
+
+    preset_key = f"{key_prefix}_period_preset"
+    start_key = f"{key_prefix}_start_date"
+    end_key = f"{key_prefix}_end_date"
+
+    if start_key not in st.session_state:
+        st.session_state[start_key] = min_d
+    if end_key not in st.session_state:
+        st.session_state[end_key] = max_d
+
+    p_col, s_col, e_col = st.columns([1.3, 1.0, 1.0])
+    preset = p_col.selectbox(
+        "時期プリセット",
+        ["全期間", "直近3ヶ月", "直近6ヶ月", "直近1年", "今年（当年）", "カスタム"],
+        key=preset_key,
+    )
+
+    if preset != "カスタム":
+        ref_end = max_d
+        if preset == "全期間":
+            st.session_state[start_key] = min_d
+            st.session_state[end_key] = max_d
+        elif preset == "直近3ヶ月":
+            st.session_state[start_key] = max(min_d, date(ref_end.year - (1 if ref_end.month <= 3 else 0), ((ref_end.month - 4) % 12) + 1, min(ref_end.day, 28)))
+            st.session_state[end_key] = ref_end
+        elif preset == "直近6ヶ月":
+            st.session_state[start_key] = max(min_d, date(ref_end.year - (1 if ref_end.month <= 6 else 0), ((ref_end.month - 7) % 12) + 1, min(ref_end.day, 28)))
+            st.session_state[end_key] = ref_end
+        elif preset == "直近1年":
+            st.session_state[start_key] = max(min_d, date(ref_end.year - 1, ref_end.month, min(ref_end.day, 28)))
+            st.session_state[end_key] = ref_end
+        elif preset == "今年（当年）":
+            st.session_state[start_key] = max(min_d, date(ref_end.year, 1, 1))
+            st.session_state[end_key] = ref_end
+
+    cur_start = st.session_state[start_key]
+    cur_end = st.session_state[end_key]
+    if cur_start < min_d or cur_start > max_d:
+        cur_start = min_d
+    if cur_end < min_d or cur_end > max_d:
+        cur_end = max_d
+    if cur_start > cur_end:
+        cur_start = cur_end
+
+    picked_start = s_col.date_input("開始日", value=cur_start, min_value=min_d, max_value=max_d, key=f"{start_key}_picker")
+    picked_end = e_col.date_input("終了日", value=cur_end, min_value=min_d, max_value=max_d, key=f"{end_key}_picker")
+
+    if picked_start > picked_end:
+        st.warning("開始日は終了日以前の日付を指定してください。")
+        return picked_end, picked_start
+    return picked_start, picked_end
+
+
 def load_results_df() -> pd.DataFrame:
     if not DATA_PATH.exists():
         return pd.DataFrame()
@@ -863,30 +958,170 @@ def summarize_group(data: pd.DataFrame, group_cols: list[str], min_runs: int = 1
     return grouped
 
 
-def calc_points_for_bet(bet_type: str, picked_nums: list[int]) -> int:
-    unique_nums = sorted(set(int(x) for x in picked_nums))
+def generate_ticket_combos(
+    bet_type: str,
+    buy_method: str,
+    box_nums: list[int],
+    axis_nums: list[int],
+    partner_nums: list[int],
+    form_1: list[int],
+    form_2: list[int],
+    form_3: list[int],
+) -> list[tuple[int, ...]]:
+    """券種・買い方（ボックス/流し/フォーメーション）から買い目タプルのリストを生成する"""
+    ordered = (bet_type == "3連単")
+    req_len = 3 if bet_type in ("3連複", "3連単") else (2 if bet_type in ("馬連", "ワイド") else 1)
+
     if bet_type in ("単勝", "複勝"):
-        return len(unique_nums)
-    if bet_type in ("馬連", "ワイド"):
-        return len(list(itertools.combinations(unique_nums, 2)))
-    if bet_type == "3連複":
-        return len(list(itertools.combinations(unique_nums, 3)))
-    return 0
+        uniq = sorted(set(int(x) for x in box_nums))
+        return [(n,) for n in uniq]
+
+    raw_combos: list[tuple[int, ...]] = []
+
+    if buy_method == "ボックス":
+        uniq = sorted(set(int(x) for x in box_nums))
+        if ordered:
+            raw_combos = list(itertools.permutations(uniq, req_len))
+        else:
+            raw_combos = [tuple(sorted(c)) for c in itertools.combinations(uniq, req_len)]
+
+    elif buy_method == "流し":
+        axes = sorted(set(int(x) for x in axis_nums))
+        partners = [int(x) for x in partner_nums]
+        seen = set()
+
+        if req_len == 2:
+            if len(axes) == 1:
+                a = axes[0]
+                for p in partners:
+                    if p == a:
+                        continue
+                    tup = (a, p) if ordered else tuple(sorted((a, p)))
+                    if tup not in seen:
+                        seen.add(tup)
+                        raw_combos.append(tup)
+            elif len(axes) >= 2:
+                # 軸2頭流し（相手へ）
+                for a1, a2 in itertools.combinations(axes, 2):
+                    for p in partners:
+                        if p in (a1, a2):
+                            continue
+                        pairs = [(a1, p), (a2, p)] if ordered else [tuple(sorted((a1, p))), tuple(sorted((a2, p)))]
+                        for tup in pairs:
+                            if tup not in seen:
+                                seen.add(tup)
+                                raw_combos.append(tup)
+
+        elif req_len == 3:
+            if len(axes) == 1:
+                a = axes[0]
+                valid_p = sorted(set(p for p in partners if p != a))
+                for p1, p2 in itertools.combinations(valid_p, 2):
+                    if ordered:
+                        # 3連単1着軸流し（1着=a, 2-3着=p1,p2順列）
+                        for tup in [(a, p1, p2), (a, p2, p1)]:
+                            if tup not in seen:
+                                seen.add(tup)
+                                raw_combos.append(tup)
+                    else:
+                        tup = tuple(sorted((a, p1, p2)))
+                        if tup not in seen:
+                            seen.add(tup)
+                            raw_combos.append(tup)
+            elif len(axes) >= 2:
+                # 軸2頭流し
+                for a1, a2 in itertools.combinations(axes, 2):
+                    for p in partners:
+                        if p in (a1, a2):
+                            continue
+                        if ordered:
+                            # 3連単1-2着軸流し（1-2着=a1,a2順列, 3着=p）
+                            for tup in [(a1, a2, p), (a2, a1, p)]:
+                                if tup not in seen:
+                                    seen.add(tup)
+                                    raw_combos.append(tup)
+                        else:
+                            tup = tuple(sorted((a1, a2, p)))
+                            if tup not in seen:
+                                seen.add(tup)
+                                raw_combos.append(tup)
+
+    elif buy_method == "フォーメーション":
+        seen = set()
+        if req_len == 2:
+            g1 = sorted(set(int(x) for x in form_1))
+            g2 = sorted(set(int(x) for x in form_2))
+            for n1 in g1:
+                for n2 in g2:
+                    if n1 == n2:
+                        continue
+                    tup = (n1, n2) if ordered else tuple(sorted((n1, n2)))
+                    if tup not in seen:
+                        seen.add(tup)
+                        raw_combos.append(tup)
+        elif req_len == 3:
+            g1 = sorted(set(int(x) for x in form_1))
+            g2 = sorted(set(int(x) for x in form_2))
+            g3 = sorted(set(int(x) for x in form_3))
+            for n1 in g1:
+                for n2 in g2:
+                    if n2 == n1:
+                        continue
+                    for n3 in g3:
+                        if n3 in (n1, n2):
+                            continue
+                        tup = (n1, n2, n3) if ordered else tuple(sorted((n1, n2, n3)))
+                        if tup not in seen:
+                            seen.add(tup)
+                            raw_combos.append(tup)
+
+    return raw_combos
+
+
+def extract_bet_combos(bet: dict) -> tuple[list[tuple[int, ...]], bool]:
+    """保存済みbet辞書から買い目タプル一覧と順序一致が必要かを返す"""
+    bet_type = bet["bet_type"]
+    ordered = (bet_type == "3連単")
+    if isinstance(bet.get("combos"), list) and len(bet["combos"]) > 0:
+        parsed = [tuple(int(x) for x in c) for c in bet["combos"]]
+        return parsed, ordered
+
+    buy_method = bet.get("buy_method", "ボックス")
+    box_nums = bet.get("nums", [])
+    axis_nums = bet.get("axis_nums", [])
+    partner_nums = bet.get("partner_nums", [])
+    f1 = bet.get("form_1", [])
+    f2 = bet.get("form_2", [])
+    f3 = bet.get("form_3", [])
+    combos = generate_ticket_combos(bet_type, buy_method, box_nums, axis_nums, partner_nums, f1, f2, f3)
+    return combos, ordered
+
+
+def format_bet_summary_text(bet: dict) -> str:
+    bet_type = bet.get("bet_type", "")
+    buy_method = bet.get("buy_method", "ボックス")
+    if bet_type in ("単勝", "複勝"):
+        nums = sorted(set(int(x) for x in bet.get("nums", [])))
+        return f"{bet_type}：{'-'.join(str(x) for x in nums)}"
+    if buy_method == "流し":
+        ax = "-".join(str(x) for x in bet.get("axis_nums", [])) or "?"
+        pt = "-".join(str(x) for x in bet.get("partner_nums", [])) or "?"
+        return f"{bet_type}（流し 軸:{ax} → 相手:{pt}）"
+    if buy_method == "フォーメーション":
+        g1 = "-".join(str(x) for x in bet.get("form_1", [])) or "?"
+        g2 = "-".join(str(x) for x in bet.get("form_2", [])) or "?"
+        if bet_type in ("3連複", "3連単"):
+            g3 = "-".join(str(x) for x in bet.get("form_3", [])) or "?"
+            return f"{bet_type}（FO [{g1}]-[{g2}]-[{g3}]）"
+        return f"{bet_type}（FO [{g1}]-[{g2}]）"
+    nums = sorted(set(int(x) for x in bet.get("nums", [])))
+    return f"{bet_type}（ボックス {'-'.join(str(x) for x in nums)}）"
 
 
 def calc_bet_payout(bet: dict, race_payouts: dict, race_results: pd.DataFrame) -> tuple[str, int, int]:
     bet_type = bet["bet_type"]
-    selected_nums = sorted(set(int(x) for x in bet["nums"]))
     stake_per_point = int(bet["stake"])
-
-    if bet_type in ("単勝", "複勝"):
-        combos = [(n,) for n in selected_nums]
-    elif bet_type in ("馬連", "ワイド"):
-        combos = list(itertools.combinations(selected_nums, 2))
-    elif bet_type == "3連複":
-        combos = list(itertools.combinations(selected_nums, 3))
-    else:
-        combos = []
+    combos, ordered = extract_bet_combos(bet)
 
     total_stake = stake_per_point * len(combos)
     if total_stake == 0:
@@ -898,10 +1133,12 @@ def calc_bet_payout(bet: dict, race_payouts: dict, race_results: pd.DataFrame) -
     total_return = 0
     if race_payouts and bet_type in race_payouts:
         for item in race_payouts[bet_type]:
-            win_set = tuple(sorted(item["nums"]))
+            win_raw = [int(x) for x in item["nums"]]
+            win_target = tuple(win_raw) if ordered else tuple(sorted(win_raw))
             pay_100 = int(item["payout"])
             for c in combos:
-                if tuple(sorted(c)) == win_set:
+                c_cmp = tuple(int(x) for x in c) if ordered else tuple(sorted(int(x) for x in c))
+                if c_cmp == win_target:
                     total_return += int(pay_100 * (stake_per_point / 100))
         return "確定（実配当）", total_stake, total_return
 
@@ -1009,6 +1246,8 @@ if selected_main_page == "予想":
                 if pd.notna(up_sub["距離"]):
                     preset["距離"] = [up_sub["距離"]]
 
+        start_d, end_d = render_period_filter(df, "pred_period")
+
         c1, c2, c3, c4, c5, c6 = st.columns([1.2, 1, 1.2, 1, 1, 1])
         sel_venue = c1.multiselect("競馬場", sorted([v for v in df["競馬場"].unique() if v]), default=preset["競馬場"])
         sel_surf = c2.multiselect("芝/ダート", sorted([v for v in df["芝ダート"].unique() if v]), default=preset["芝ダート"])
@@ -1017,7 +1256,7 @@ if selected_main_page == "予想":
         sel_grade = c5.multiselect("グレード", sorted([v for v in df["グレード"].unique() if v]), default=preset["グレード"])
         min_n = c6.number_input("最低出走数（ノイズ除外）", min_value=1, max_value=30, value=3, step=1)
 
-        cond_df = df.copy()
+        cond_df = filter_by_date_range(df.copy(), start_d, end_d)
         for col, vals in [
             ("競馬場", sel_venue),
             ("芝ダート", sel_surf),
@@ -1459,7 +1698,7 @@ elif selected_main_page == "もし買っていたら...":
 
                     apply_gold_style_to_horse_buttons(rendered_horse_labels)
 
-                    st.markdown('<div class="section-title">仮想馬券の買い目（＋で複数同時入力OK）</div>', unsafe_allow_html=True)
+                    st.markdown('<div class="section-title">仮想馬券の買い目（ボックス・流し・フォーメーション対応）</div>', unsafe_allow_html=True)
                     btn_c1, btn_c2, _ = st.columns([1.2, 1.4, 3.4])
                     if btn_c1.button("＋ 買い目を追加", key=f"add_bet_row_btn_{r_id}"):
                         st.session_state.bet_rows_count += 1
@@ -1470,19 +1709,23 @@ elif selected_main_page == "もし買っていたら...":
 
                     horse_choices = [f"{int(r['馬番'])}: {r['馬名']}" for _, r in r_entries.iterrows() if pd.notna(r["馬番"])]
 
+                    def _parse_horse_choice_nums(picked_list: list[str]) -> list[int]:
+                        return sorted(set(int(x.split(":")[0]) for x in picked_list))
+
                     draft_bets = []
                     total_all_points = 0
                     total_all_stake = 0
 
                     for idx in range(st.session_state.bet_rows_count):
                         st.markdown(f'<div class="bet-slot-card"><b>買い目 #{idx + 1}</b></div>', unsafe_allow_html=True)
-                        b1, b2, b3, b4 = st.columns([1.1, 2.2, 1.1, 1.0])
+                        b1, b2, b3, b4 = st.columns([1.15, 1.25, 1.2, 1.1])
                         row_bet_type = b1.selectbox("券種", BET_TYPES, key=f"bet_type_{r_id}_{idx}")
-                        row_picked_horses = b2.multiselect(
-                            "買う馬番を選択（ボックス計算）",
-                            horse_choices,
-                            key=f"bet_horses_{r_id}_{idx}",
-                        )
+                        if row_bet_type in ("単勝", "複勝"):
+                            row_buy_method = "単式"
+                            b2.selectbox("買い方", ["単式"], disabled=True, key=f"bet_method_single_{r_id}_{idx}")
+                        else:
+                            row_buy_method = b2.selectbox("買い方", BUY_METHODS, key=f"bet_method_{r_id}_{idx}")
+
                         row_stake = b3.number_input(
                             "1点あたり金額（円）",
                             min_value=100,
@@ -1491,17 +1734,97 @@ elif selected_main_page == "もし買っていたら...":
                             step=100,
                             key=f"bet_stake_{r_id}_{idx}",
                         )
-                        row_nums = sorted(set(int(x.split(":")[0]) for x in row_picked_horses))
-                        row_pts = calc_points_for_bet(row_bet_type, row_nums)
+
+                        box_nums: list[int] = []
+                        axis_nums: list[int] = []
+                        partner_nums: list[int] = []
+                        f1_nums: list[int] = []
+                        f2_nums: list[int] = []
+                        f3_nums: list[int] = []
+                        picked_labels: list[str] = []
+
+                        if row_bet_type in ("単勝", "複勝") or row_buy_method == "ボックス":
+                            picked_box = st.multiselect(
+                                "選択する馬番",
+                                horse_choices,
+                                key=f"bet_box_{r_id}_{idx}",
+                            )
+                            box_nums = _parse_horse_choice_nums(picked_box)
+                            picked_labels = picked_box
+                        elif row_buy_method == "流し":
+                            lf1, lf2 = st.columns(2)
+                            picked_axis = lf1.multiselect(
+                                "軸馬（1〜2頭）",
+                                horse_choices,
+                                key=f"bet_axis_{r_id}_{idx}",
+                            )
+                            picked_partners = lf2.multiselect(
+                                "相手馬",
+                                horse_choices,
+                                key=f"bet_partners_{r_id}_{idx}",
+                            )
+                            axis_nums = _parse_horse_choice_nums(picked_axis)
+                            partner_nums = _parse_horse_choice_nums(picked_partners)
+                            picked_labels = picked_axis + picked_partners
+                        elif row_buy_method == "フォーメーション":
+                            need_3_cols = row_bet_type in ("3連複", "3連単")
+                            if need_3_cols:
+                                fc1, fc2, fc3 = st.columns(3)
+                                p1 = fc1.multiselect("1頭目（1着候補）", horse_choices, key=f"bet_f1_{r_id}_{idx}")
+                                p2 = fc2.multiselect("2頭目（2着候補）", horse_choices, key=f"bet_f2_{r_id}_{idx}")
+                                p3 = fc3.multiselect("3頭目（3着候補）", horse_choices, key=f"bet_f3_{r_id}_{idx}")
+                                f1_nums = _parse_horse_choice_nums(p1)
+                                f2_nums = _parse_horse_choice_nums(p2)
+                                f3_nums = _parse_horse_choice_nums(p3)
+                                picked_labels = p1 + p2 + p3
+                            else:
+                                fc1, fc2 = st.columns(2)
+                                p1 = fc1.multiselect("1頭目グループ", horse_choices, key=f"bet_f1_2_{r_id}_{idx}")
+                                p2 = fc2.multiselect("2頭目グループ", horse_choices, key=f"bet_f2_2_{r_id}_{idx}")
+                                f1_nums = _parse_horse_choice_nums(p1)
+                                f2_nums = _parse_horse_choice_nums(p2)
+                                picked_labels = p1 + p2
+
+                        combos = generate_ticket_combos(
+                            row_bet_type,
+                            row_buy_method,
+                            box_nums,
+                            axis_nums,
+                            partner_nums,
+                            f1_nums,
+                            f2_nums,
+                            f3_nums,
+                        )
+                        row_pts = len(combos)
                         row_cost = row_pts * int(row_stake)
                         b4.metric("点数 / 金額", f"{row_pts}点 / {row_cost:,}円")
+
+                        all_involved_nums = sorted(set(box_nums + axis_nums + partner_nums + f1_nums + f2_nums + f3_nums))
+                        summary_preview = format_bet_summary_text({
+                            "bet_type": row_bet_type,
+                            "buy_method": row_buy_method,
+                            "nums": box_nums,
+                            "axis_nums": axis_nums,
+                            "partner_nums": partner_nums,
+                            "form_1": f1_nums,
+                            "form_2": f2_nums,
+                            "form_3": f3_nums,
+                        })
+                        st.markdown(f'<div class="bet-summary-chip">買い目プレビュー：<b>{summary_preview}</b>（{row_pts}点）</div>', unsafe_allow_html=True)
 
                         total_all_points += row_pts
                         total_all_stake += row_cost
                         draft_bets.append({
                             "bet_type": row_bet_type,
-                            "nums": row_nums,
-                            "horses": row_picked_horses,
+                            "buy_method": row_buy_method,
+                            "nums": all_involved_nums,
+                            "axis_nums": axis_nums,
+                            "partner_nums": partner_nums,
+                            "form_1": f1_nums,
+                            "form_2": f2_nums,
+                            "form_3": f3_nums,
+                            "combos": [list(c) for c in combos],
+                            "horses": sorted(set(picked_labels)),
                             "stake": int(row_stake),
                             "points": row_pts,
                         })
@@ -1511,7 +1834,7 @@ elif selected_main_page == "もし買っていたら...":
                     if st.button("この印と仮想馬券をまとめて登録する", type="primary", key=f"save_bets_btn_{r_id}"):
                         valid_drafts = [d for d in draft_bets if d["points"] > 0]
                         if not valid_drafts:
-                            st.error("少なくとも1つの買い目で、券種に必要な頭数以上の馬を選択してください。")
+                            st.error("少なくとも1つの買い目で、券種・買い方に必要な馬番を選択してください。")
                         else:
                             bet_list = bets_store.get("bets", [])
                             for d in valid_drafts:
@@ -1522,7 +1845,14 @@ elif selected_main_page == "もし買っていたら...":
                                     "競馬場": r_meta["競馬場"],
                                     "レース名": r_meta["レース名"],
                                     "bet_type": d["bet_type"],
+                                    "buy_method": d["buy_method"],
                                     "nums": d["nums"],
+                                    "axis_nums": d["axis_nums"],
+                                    "partner_nums": d["partner_nums"],
+                                    "form_1": d["form_1"],
+                                    "form_2": d["form_2"],
+                                    "form_3": d["form_3"],
+                                    "combos": d["combos"],
                                     "horses": d["horses"],
                                     "stake": d["stake"],
                                     "marks": marks_summary,
@@ -1552,8 +1882,7 @@ elif selected_main_page == "もし買っていたら...":
                     "開催日": b.get("開催日", ""),
                     "レース名": b.get("レース名", rid),
                     "予想印": marks_txt or "-",
-                    "券種": b["bet_type"],
-                    "買い目馬番": "-".join(str(x) for x in b["nums"]),
+                    "券種・買い方": format_bet_summary_text(b),
                     "状態": status,
                     "投資額(円)": inv,
                     "回収額(円)": ret,
@@ -1577,7 +1906,7 @@ elif selected_main_page == "もし買っていたら...":
                                 <b>{w["プレイヤー"]}</b> ／ {w["開催日"]} {w["レース名"]}
                             </div>
                             <div style="margin-top:6px; font-size:0.92rem; color:#1e293b;">
-                                券種：<b>{w["券種"]}</b>（{w["買い目馬番"]}） ／ 予想印：{w["予想印"]}
+                                買い目：<b>{w["券種・買い方"]}</b> ／ 予想印：{w["予想印"]}
                             </div>
                             <div style="margin-top:6px;">
                                 <span class="win-amount">払戻 {w["回収額(円)"]:,}円</span>
@@ -1718,52 +2047,58 @@ elif selected_main_page == "今週の川田さん":
         if kawada_df.empty:
             st.info("保存されている過去データに川田騎手の騎乗記録がまだありません。")
         else:
-            valid_k = kawada_df.dropna(subset=["着順"])
-            tot_k = len(valid_k)
-            wk = valid_k["1着"].sum()
-            pk = valid_k["3着内"].sum()
-            reck = valid_k["単勝払戻"].sum() / tot_k * 100 if tot_k else 0.0
+            k_start_d, k_end_d = render_period_filter(kawada_df, "kawada_period")
+            kawada_period_df = filter_by_date_range(kawada_df, k_start_d, k_end_d)
 
-            km1, km2, km3, km4 = st.columns(4)
-            km1.metric("総騎乗数（登録データ内）", f"{tot_k} 戦")
-            km2.metric("勝率", f"{wk / tot_k * 100:.1f}%")
-            km3.metric("複勝率（3着内）", f"{pk / tot_k * 100:.1f}%")
-            km4.metric("単勝回収率", f"{reck:.1f}%")
+            if kawada_period_df.empty:
+                st.info("指定した時期に該当する川田騎手の騎乗データがありません。")
+            else:
+                valid_k = kawada_period_df.dropna(subset=["着順"])
+                tot_k = len(valid_k)
+                wk = valid_k["1着"].sum()
+                pk = valid_k["3着内"].sum()
+                reck = valid_k["単勝払戻"].sum() / tot_k * 100 if tot_k else 0.0
 
-            kv_df = summarize_group(kawada_df, ["競馬場"]).sort_values("勝率(%)", ascending=False)
-            kd_df = summarize_group(kawada_df, ["芝ダート", "距離"]).sort_values(["芝ダート", "距離"])
+                km1, km2, km3, km4 = st.columns(4)
+                km1.metric("騎乗数（対象期間内）", f"{tot_k} 戦")
+                km2.metric("勝率", f"{wk / tot_k * 100:.1f}%" if tot_k else "-")
+                km3.metric("複勝率（3着内）", f"{pk / tot_k * 100:.1f}%" if tot_k else "-")
+                km4.metric("単勝回収率", f"{reck:.1f}%" if tot_k else "-")
 
-            kt1, kt2 = st.columns(2)
-            with kt1:
-                st.markdown('<div class="section-title">競馬場別の成績</div>', unsafe_allow_html=True)
-                st.dataframe(kv_df, width="stretch", height=300, hide_index=True)
-            with kt2:
-                st.markdown('<div class="section-title">コース・距離別の成績</div>', unsafe_allow_html=True)
-                st.dataframe(kd_df, width="stretch", height=300, hide_index=True)
+                kv_df = summarize_group(kawada_period_df, ["競馬場"]).sort_values("勝率(%)", ascending=False)
+                kd_df = summarize_group(kawada_period_df, ["芝ダート", "距離"]).sort_values(["芝ダート", "距離"])
 
-            st.markdown('<div class="section-title">川田将雅 成績一覧</div>', unsafe_allow_html=True)
-            k_simple = kawada_df.sort_values("開催日", ascending=False).copy()
-            k_simple["馬名表示"] = np.where(
-                k_simple["性齢"] != "",
-                k_simple["馬名"] + "（" + k_simple["性齢"] + "）",
-                k_simple["馬名"],
-            )
-            render_table_with_rank_borders(
-                k_simple,
-                [
-                    ("開催日", "開催日"),
-                    ("競馬場", "競馬場"),
-                    ("レース名", "レース名"),
-                    ("芝/ダ", "芝ダート"),
-                    ("距離", "距離"),
-                    ("馬場", "馬場状態"),
-                    ("着順", "着順表示"),
-                    ("人気", "人気"),
-                    ("単勝オッズ", "単勝オッズ"),
-                    ("馬名（性齢）", "馬名表示"),
-                    ("上がり3F", "上がり3F"),
-                ],
-            )
+                kt1, kt2 = st.columns(2)
+                with kt1:
+                    st.markdown('<div class="section-title">競馬場別の成績</div>', unsafe_allow_html=True)
+                    st.dataframe(kv_df, width="stretch", height=300, hide_index=True)
+                with kt2:
+                    st.markdown('<div class="section-title">コース・距離別の成績</div>', unsafe_allow_html=True)
+                    st.dataframe(kd_df, width="stretch", height=300, hide_index=True)
+
+                st.markdown('<div class="section-title">川田将雅 成績一覧</div>', unsafe_allow_html=True)
+                k_simple = kawada_period_df.sort_values("開催日", ascending=False).copy()
+                k_simple["馬名表示"] = np.where(
+                    k_simple["性齢"] != "",
+                    k_simple["馬名"] + "（" + k_simple["性齢"] + "）",
+                    k_simple["馬名"],
+                )
+                render_table_with_rank_borders(
+                    k_simple,
+                    [
+                        ("開催日", "開催日"),
+                        ("競馬場", "競馬場"),
+                        ("レース名", "レース名"),
+                        ("芝/ダ", "芝ダート"),
+                        ("距離", "距離"),
+                        ("馬場", "馬場状態"),
+                        ("着順", "着順表示"),
+                        ("人気", "人気"),
+                        ("単勝オッズ", "単勝オッズ"),
+                        ("馬名（性齢）", "馬名表示"),
+                        ("上がり3F", "上がり3F"),
+                    ],
+                )
 
     with sub_anger_k:
         streak = calc_jockey_winless_streak(kawada_df) if not kawada_df.empty else 0
