@@ -1,8 +1,11 @@
+from datetime import datetime
 import json
 import re
+import sys
 import time
 from pathlib import Path
 from urllib.parse import urljoin
+from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 from bs4 import BeautifulSoup
@@ -10,6 +13,7 @@ from bs4 import BeautifulSoup
 CSV_PATH = Path("race_data.csv")
 UPCOMING_PATH = Path("upcoming_entries.csv")
 PAYOUTS_PATH = Path("payouts.json")
+JST = ZoneInfo("Asia/Tokyo")
 
 COLUMNS = [
     "race_id", "開催日", "競馬場", "レース名", "グレード", "芝ダート", "距離", "回り", "馬場状態",
@@ -33,6 +37,17 @@ VENUE_MAP = {
     "01": "札幌", "02": "函館", "03": "福島", "04": "新潟", "05": "東京",
     "06": "中山", "07": "中京", "08": "京都", "09": "阪神", "10": "小倉"
 }
+
+
+def filter_active_upcoming_df(up_df: pd.DataFrame) -> pd.DataFrame:
+    """開催日が今日（JST）より前のレースを除外する"""
+    if up_df.empty or "開催日" not in up_df.columns:
+        return up_df
+    today_str = datetime.now(JST).strftime("%Y-%m-%d")
+    dates = up_df["開催日"].astype(str).str.strip()
+    is_dated = dates.str.match(r"^\d{4}-\d{2}-\d{2}$")
+    keep_mask = (~is_dated) | (dates >= today_str)
+    return up_df[keep_mask].copy()
 
 
 def extract_race_id(url_or_id: str) -> str:
@@ -401,6 +416,7 @@ def fetch_upcoming_entries(url_or_id: str, fetch_pedigree_flag: bool = False) ->
     else:
         combined = new_df
 
+    combined = filter_active_upcoming_df(combined)
     combined.to_csv(UPCOMING_PATH, index=False, encoding="utf-8")
     print(f"完了: {meta.get('レース名') or race_id} の出馬表 {len(entries)}頭を保存しました。")
     return len(entries)
@@ -432,14 +448,8 @@ def fetch_kawada_upcoming(fetch_pedigree_flag: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    import sys
-
     args = sys.argv[1:]
     if args:
-        # 例:
-        #   python fetch_race.py entries 202609050611 [--pedigree]
-        #   python fetch_race.py results 202609050611 [--no-pedigree]
-        #   python fetch_race.py kawada [--pedigree]
         cli_mode = args[0].strip()
         flags = {a for a in args[1:] if a.startswith("--")}
         targets = [a for a in args[1:] if not a.startswith("--")]

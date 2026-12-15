@@ -1,9 +1,11 @@
 import base64
+from datetime import datetime
 import io
 import itertools
 import json
 import re
 from pathlib import Path
+from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 from PIL import Image
@@ -16,6 +18,7 @@ PAYOUTS_PATH = Path("payouts.json")
 BETS_PATH = Path("virtual_bets.json")
 COMMENTS_PATH = Path("horse_comments.json")
 BANNER_HORSE_PATH = Path("S__5603334.jpg")
+JST = ZoneInfo("Asia/Tokyo")
 
 SITE_TITLE = "人生を豊かに"
 OWNER_PASSWORD = "hiroki"
@@ -797,6 +800,11 @@ def load_upcoming_df() -> pd.DataFrame:
     for col in ["父", "母父", "性齢"]:
         if col not in df.columns:
             df[col] = ""
+    if "開催日" in df.columns and not df.empty:
+        today_str = datetime.now(JST).strftime("%Y-%m-%d")
+        dates = df["開催日"].astype(str).str.strip()
+        is_dated = dates.str.match(r"^\d{4}-\d{2}-\d{2}$")
+        df = df[(~is_dated) | (dates >= today_str)].copy()
     return df
 
 
