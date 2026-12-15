@@ -432,6 +432,33 @@ def fetch_kawada_upcoming(fetch_pedigree_flag: bool = False) -> None:
 
 
 if __name__ == "__main__":
+    import sys
+
+    args = sys.argv[1:]
+    if args:
+        # 例:
+        #   python fetch_race.py entries 202609050611 [--pedigree]
+        #   python fetch_race.py results 202609050611 [--no-pedigree]
+        #   python fetch_race.py kawada [--pedigree]
+        cli_mode = args[0].strip()
+        flags = {a for a in args[1:] if a.startswith("--")}
+        targets = [a for a in args[1:] if not a.startswith("--")]
+
+        if cli_mode in ("kawada", "3"):
+            fetch_kawada_upcoming(fetch_pedigree_flag=("--pedigree" in flags))
+        elif cli_mode in ("entries", "2"):
+            ped_flag = "--pedigree" in flags
+            for t in targets:
+                fetch_upcoming_entries(t, fetch_pedigree_flag=ped_flag)
+        elif cli_mode in ("results", "1"):
+            ped_flag = "--no-pedigree" not in flags
+            for t in targets:
+                fetch_and_save(t, fetch_pedigree_flag=ped_flag)
+        else:
+            print(f"不明なモードです: {cli_mode}")
+            sys.exit(1)
+        sys.exit(0)
+
     mode = input(
         "モードを選んでください（1: 終了レースの結果＆払戻取得 / 2: 枠順確定レースの出馬表取得 / 3: 今週の川田騎手の騎乗予定を一括取得）: "
     ).strip()
