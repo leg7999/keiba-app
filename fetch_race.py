@@ -357,7 +357,7 @@ def extract_kinryo_from_row(
     horse_name: str = "",
     past_kinryo_map: dict[str, str] | None = None,
 ) -> str:
-    """出馬表の1行から斤量を抽出する。取れなければ過去成績の斤量で補完する"""
+    """出馬表の1行から斤量を抽出する（td[5] 優先＋フォールバック）"""
     excluded = {int(x) for x in (waku, umaban) if x.isdigit()}
 
     def _parse_kinryo_text(raw: str, allow_int_if_not_excluded: bool = False) -> str:
@@ -371,19 +371,25 @@ def extract_kinryo_from_row(
         val = float(token)
         if not (45.0 <= val <= 65.0):
             return ""
-        if "." not in token:
-            if not allow_int_if_not_excluded or int(val) in excluded:
-                return ""
+        if "." not in token and (not allow_int_if_not_excluded or int(val) in excluded):
+            return ""
         return f"{val:.1f}"
 
-    # 1. 斤量セル（td.Kinryo / class名にKinryoを含むtd）を最優先
+    # 1. クラス指定がある場合（念のため）
     kinryo_el = tr.select_one("td.Kinryo, td[class*='Kinryo']")
     if kinryo_el:
         parsed = _parse_kinryo_text(kinryo_el.get_text(" ", strip=True), allow_int_if_not_excluded=True)
         if parsed:
             return parsed
 
-    # 2. 行内の小数点付き斤量候補（54.0, 55.0 など）を探す
+    # 2. 実測構造どおり td[5]（Barei の次・Jockey の前）を優先
+    td_els = tr.select("td")
+    if len(td_els) >= 6:
+        parsed = _parse_kinryo_text(td_els[5].get_text(" ", strip=True), allow_int_if_not_excluded=True)
+        if parsed:
+            return parsed
+
+    # 3. 行内の小数点付き斤量候補
     for txt in row_text_items:
         s = txt.strip()
         if re.fullmatch(r"\d{2}\.\d", s):
@@ -391,11 +397,12 @@ def extract_kinryo_from_row(
             if parsed:
                 return parsed
 
-    # 3. 過去成績（race_data.csv）の直近斤量で補完
+    # 4. 過去成績の直近斤量で補完
     if past_kinryo_map and horse_name in past_kinryo_map:
         return past_kinryo_map[horse_name]
 
     return ""
+
 
 
 
