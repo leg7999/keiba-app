@@ -330,6 +330,38 @@ def fetch_and_save(
     return added
 
 
+def extract_kinryo_from_row(tr, row_text_items: list[str], waku: str, umaban: str) -> str:
+    """出馬表の1行から斤量を安全に抽出する（馬番・枠番の誤認を防止）"""
+    kinryo_el = tr.select_one("td.Kinryo, td[class*='Kinryo']")
+    if kinryo_el:
+        raw = kinryo_el.get_text(" ", strip=True)
+        m = re.search(r"\d{2}(?:\.\d)?", raw)
+        if m:
+            val = float(m.group(0))
+            if 45.0 <= val <= 65.0:
+                return f"{val:.1f}"
+
+    excluded = {int(x) for x in (waku, umaban) if x.isdigit()}
+    decimal_candidates = []
+    integer_candidates = []
+    for txt in row_text_items:
+        s = txt.strip()
+        if re.fullmatch(r"\d{2}\.\d", s):
+            val = float(s)
+            if 45.0 <= val <= 65.0:
+                decimal_candidates.append(f"{val:.1f}")
+        elif re.fullmatch(r"\d{2}", s):
+            val = int(s)
+            if 45 <= val <= 65 and val not in excluded:
+                integer_candidates.append(f"{val:.1f}")
+
+    if decimal_candidates:
+        return decimal_candidates[0]
+    if integer_candidates:
+        return integer_candidates[0]
+    return ""
+
+
 def fetch_upcoming_entries(url_or_id: str, fetch_pedigree_flag: bool = False) -> int:
     race_id = extract_race_id(url_or_id)
     url = f"https://race.netkeiba.com/race/shutuba.html?race_id={race_id}"
@@ -372,11 +404,7 @@ def fetch_upcoming_entries(url_or_id: str, fetch_pedigree_flag: bool = False) ->
         trainer_link = tr.select_one("a[href*='/trainer/']")
         trainer_name = trainer_link.get_text(strip=True) if trainer_link else ""
 
-        kinryo = ""
-        for txt in row_text_items:
-            if re.fullmatch(r"\d{2}(?:\.\d)?", txt.strip()):
-                kinryo = txt.strip()
-                break
+        kinryo = extract_kinryo_from_row(tr, row_text_items, waku, umaban)
 
         sire, bms = pedigree_cache.get(horse_name, ("", ""))
         if fetch_pedigree_flag and not sire and horse_link and horse_link.get("href"):
