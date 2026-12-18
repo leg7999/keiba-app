@@ -330,45 +330,54 @@ def fetch_and_save(
     return added
 
 
-def extract_kinryo_from_row(tr, row_text_items: list[str], waku: str, umaban: str) -> str:
-    """出馬表の1行から斤量を抽出する。取れなければ空白のまま返す"""
+def extract_kinryo_from_row(
+    tr,
+    row_text_items: list[str],
+    waku: str,
+    umaban: str,
+    horse_name: str = "",
+    past_kinryo_map: dict[str, str] | None = None,
+) -> str:
+    """出馬表の1行から斤量を抽出する。取れなければ過去成績の斤量で補完する"""
+    excluded = {int(x) for x in (waku, umaban) if x.isdigit()}
+
+    def _parse_kinryo_text(raw: str, allow_int_if_not_excluded: bool = False) -> str:
+        s = str(raw or "").strip()
+        if not s or s == "-":
+            return ""
+        m = re.search(r"\d{2}(?:\.\d)?", s)
+        if not m:
+            return ""
+        token = m.group(0)
+        val = float(token)
+        if not (45.0 <= val <= 65.0):
+            return ""
+        if "." not in token:
+            if not allow_int_if_not_excluded or int(val) in excluded:
+                return ""
+        return f"{val:.1f}"
+
+    # 1. 斤量セル（td.Kinryo / class名にKinryoを含むtd）を最優先
     kinryo_el = tr.select_one("td.Kinryo, td[class*='Kinryo']")
-    if not kinryo_el:
-        return ""
+    if kinryo_el:
+        parsed = _parse_kinryo_text(kinryo_el.get_text(" ", strip=True), allow_int_if_not_excluded=True)
+        if parsed:
+            return parsed
 
-    raw = kinryo_el.get_text(" ", strip=True)
-    m = re.search(r"\d{2}(?:\.\d)?", raw)
-    if not m:
-        return ""
-
-    val = float(m.group(0))
-    excluded = {int(x) for x in (waku, umaban) if x.isdigit()}
-    if not (45.0 <= val <= 65.0):
-        return ""
-    if "." not in m.group(0) and int(val) in excluded:
-        return ""
-    return f"{val:.1f}"
-
-
-    excluded = {int(x) for x in (waku, umaban) if x.isdigit()}
-    decimal_candidates = []
-    integer_candidates = []
+    # 2. 行内の小数点付き斤量候補（54.0, 55.0 など）を探す
     for txt in row_text_items:
         s = txt.strip()
         if re.fullmatch(r"\d{2}\.\d", s):
-            val = float(s)
-            if 45.0 <= val <= 65.0:
-                decimal_candidates.append(f"{val:.1f}")
-        elif re.fullmatch(r"\d{2}", s):
-            val = int(s)
-            if 45 <= val <= 65 and val not in excluded:
-                integer_candidates.append(f"{val:.1f}")
+            parsed = _parse_kinryo_text(s, allow_int_if_not_excluded=False)
+            if parsed:
+                return parsed
 
-    if decimal_candidates:
-        return decimal_candidates[0]
-    if integer_candidates:
-        return integer_candidates[0]
+    # 3. 過去成績（race_data.csv）の直近斤量で補完
+    if past_kinryo_map and horse_name in past_kinryo_map:
+        return past_kinryo_map[horse_name]
+
     return ""
+
 
 
 def fetch_upcoming_entries(url_or_id: str, fetch_pedigree_flag: bool = False) -> int:
