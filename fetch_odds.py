@@ -36,26 +36,33 @@ def save_odds_history(data: dict) -> None:
 
 
 def fetch_win_odds(race_id: str) -> dict[str, float]:
-    """netkeibaの出馬表ページから {馬番: 単勝オッズ} を取得する"""
     url = f"https://race.netkeiba.com/race/shutuba.html?race_id={race_id}"
     res = requests.get(url, headers=HEADERS, timeout=15)
     res.encoding = "EUC-JP"
     soup = BeautifulSoup(res.text, "html.parser")
 
     odds_map: dict[str, float] = {}
-    for tr in soup.select("tr.HorseList"):
+    rows = soup.select("tr.HorseList")
+    print(f"[{race_id}] status={res.status_code} rows={len(rows)}")
+    for tr in rows:
         uma_td = tr.select_one("td[class*='Umaban']")
-        odds_span = tr.select_one("span[id^='odds-1_']")
-        if not uma_td or not odds_span:
+        if not uma_td:
             continue
-        uma_txt = uma_td.get_text(strip=True)
-        odds_txt = odds_span.get_text(strip=True)
-        if not uma_txt.isdigit():
+        uma_txt = re.sub(r"\D", "", uma_td.get_text(strip=True))
+        if not uma_txt:
             continue
-        m = re.search(r"\d+(?:\.\d+)?", odds_txt)
+        odds_el = (
+            tr.select_one("span[id^='odds-1_']")
+            or tr.select_one("td.Odds span")
+            or tr.select_one("td.Odds")
+        )
+        if not odds_el:
+            continue
+        m = re.search(r"\d+(?:\.\d+)?", odds_el.get_text(" ", strip=True))
         if m:
             odds_map[str(int(uma_txt))] = float(m.group(0))
     return odds_map
+
 
 
 def main() -> None:
