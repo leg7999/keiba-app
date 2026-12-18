@@ -552,7 +552,7 @@ def summarize_venue_surface_races(data: pd.DataFrame, payouts_store: dict, min_r
             勝ち馬平均オッズ=("勝ち馬オッズ", "mean"),
             単勝10倍超率=("単勝10倍超", "mean"),
             オッズ3倍以下3着内率=("3倍以下3着内", "mean"),
-            3連複オッズ=("3連複オッズ", "median"),
+            三連複オッズ=("3連複オッズ", "median"),
             欲張らない件数=("評価", lambda s: int((s == "欲張らない").sum())),
             人気馬で流そう件数=("評価", lambda s: int((s == "人気馬で流そう").sum())),
             夢を見よう件数=("評価", lambda s: int((s == "夢を見よう").sum())),
@@ -565,7 +565,8 @@ def summarize_venue_surface_races(data: pd.DataFrame, payouts_store: dict, min_r
     grouped["勝ち馬平均オッズ"] = grouped["勝ち馬平均オッズ"].round(1)
     grouped["単勝10倍超率(%)"] = (grouped["単勝10倍超率"] * 100).round(1)
     grouped["3倍以下3着内率(%)"] = (grouped["オッズ3倍以下3着内率"] * 100).round(1)
-    grouped["3連複オッズ"] = grouped["3連複オッズ"].round(1)
+    grouped["3連複オッズ"] = grouped["三連複オッズ"].round(1)
+
 
     def _eval_label(r):
         scores = {"欲張らない": r["欲張らない件数"], "人気馬で流そう": r["人気馬で流そう件数"], "夢を見よう": r["夢を見よう件数"]}
