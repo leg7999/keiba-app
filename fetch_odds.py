@@ -36,17 +36,20 @@ def save_odds_history(data: dict) -> None:
 
 
 def fetch_win_odds(race_id: str) -> dict[str, float]:
-    """単勝オッズを {馬番: オッズ} で取得する（API -> オッズHTML -> 出馬表HTML）"""
+    """単勝オッズを {馬番: オッズ} で取得する（予想オッズ・発売中オッズ対応＋デバッグ出力）"""
     odds_map: dict[str, float] = {}
 
-    # 1. netkeiba オッズAPI（単勝 type=1）
+    # 1. netkeiba オッズAPI（JRA用・通常用の両方を確認）
     api_urls = [
+        f"https://race.netkeiba.com/api/api_get_jra_odds.html?race_id={race_id}&type=1&action=init",
         f"https://race.netkeiba.com/api/api_get_odds.html?race_id={race_id}&type=1&action=init",
         f"https://race.netkeiba.com/api/api_get_odds.html?race_id={race_id}&type=1",
     ]
     for api_url in api_urls:
         try:
             r = requests.get(api_url, headers=HEADERS, timeout=15)
+            preview = r.text[:160].replace("\n", " ")
+            print(f"[{race_id}] API {api_url.split('/')[-1].split('?')[0]} status={r.status_code} head={preview}")
             if r.status_code != 200:
                 continue
             payload = r.json()
@@ -63,8 +66,56 @@ def fetch_win_odds(race_id: str) -> dict[str, float]:
                 if odds_map:
                     print(f"[{race_id}] APIから {len(odds_map)}頭分を取得")
                     return odds_map
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[{race_id}] API error: {e}")
+
+    # 2. オッズ専用ページ（odds/index.html）
+    odds_url = f"https://race.netkeiba.com/odds/index.html?race_id={race_id}&type=b1"
+    try:
+        r = requests.get(odds_url, headers=HEADERS, timeout=15)
+        r.encoding = "EUC-JP"
+        soup = BeautifulSoup(r.text, "html.parser")
+        print(f"[{race_id}] oddsページ status={r.status_code} tr={len(soup.select('tr'))}")
+        for tr in soup.select("tr"):
+            uma_td = tr.select_one("td.Umaban, td[class*='Umaban']")
+            odds_td = tr.select_one("td.Odds, span[id^='odds-1_']")
+            if not uma_td or not odds_td:
+                continue
+            uma_digits = re.sub(r"\D", "", uma_td.get_text(strip=True))
+            m = re.search(r"\d+(?:\.\d+)?", odds_td.get_text(" ", strip=True))
+            if uma_digits and m:
+                odds_map[str(int(uma_digits))] = float(m.group(0))
+        if odds_map:
+            print(f"[{race_id}] oddsページから {len(odds_map)}頭分を取得")
+            return odds_map
+    except Exception as e:
+        print(f"[{race_id}] oddsページ error: {e}")
+
+    # 3. 出馬表ページ（shutuba.html）のフォールバック＋1行目サンプル出力
+    url = f"https://race.netkeiba.com/race/shutuba.html?race_id={race_id}"
+    res = requests.get(url, headers=HEADERS, timeout=15)
+    res.encoding = "EUC-JP"
+    soup = BeautifulSoup(res.text, "html.parser")
+    rows = soup.select("tr.HorseList")
+    print(f"[{race_id}] shutuba status={res.status_code} rows={len(rows)}")
+    if rows:
+        sample_odds = rows[0].select("td.Popular, td.Odds, span[id*='odds']")
+        print(f"[{race_id}] row0 odds tags={[t.get_text(' ', strip=True) for t in sample_odds]}")
+    for tr in rows:
+        uma_td = tr.select_one("td[class*='Umaban']")
+        odds_el = (
+            tr.select_one("span[id^='odds-1_']")
+            or tr.select_one("td.Odds span")
+            or tr.select_one("td.Odds")
+        )
+        if not uma_td or not odds_el:
+            continue
+        uma_digits = re.sub(r"\D", "", uma_td.get_text(strip=True))
+        m = re.search(r"\d+(?:\.\d+)?", odds_el.get_text(" ", strip=True))
+        if uma_digits and m:
+            odds_map[str(int(uma_digits))] = float(m.group(0))
+    return odds_map
+
 
     # 2. オッズ専用ページ（odds/index.html）
     odds_url = f"https://race.netkeiba.com/odds/index.html?race_id={race_id}&type=b1"
