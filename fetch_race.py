@@ -320,6 +320,25 @@ def fetch_and_save(
     print(f"結果取得中: {url}")
     if pedigree_cache is None:
         pedigree_cache = load_pedigree_cache()
+            past_kinryo_map: dict[str, str] = {}
+    if CSV_PATH.exists():
+        try:
+            hist_df = pd.read_csv(CSV_PATH, dtype=str).fillna("")
+            if {"馬名", "斤量"}.issubset(hist_df.columns):
+                sort_cols = [c for c in ["開催日", "race_id"] if c in hist_df.columns]
+                if sort_cols:
+                    hist_df = hist_df.sort_values(sort_cols, ascending=True)
+                for _, hr in hist_df.iterrows():
+                    h_name = hr["馬名"].strip()
+                    k_val = _parse_kinryo_text_fallback = hr["斤量"].strip()
+                    m_k = re.search(r"\d{2}(?:\.\d)?", k_val)
+                    if h_name and m_k:
+                        v_k = float(m_k.group(0))
+                        if 45.0 <= v_k <= 65.0:
+                            past_kinryo_map[h_name] = f"{v_k:.1f}"
+        except Exception:
+            past_kinryo_map = {}
+
     soup = fetch_html(url)
     meta = parse_race_meta(soup, race_id)
     payouts = parse_payouts(soup)
