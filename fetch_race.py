@@ -331,15 +331,24 @@ def fetch_and_save(
 
 
 def extract_kinryo_from_row(tr, row_text_items: list[str], waku: str, umaban: str) -> str:
-    """出馬表の1行から斤量を安全に抽出する（馬番・枠番の誤認を防止）"""
+    """出馬表の1行から斤量を抽出する。取れなければ空白のまま返す"""
     kinryo_el = tr.select_one("td.Kinryo, td[class*='Kinryo']")
-    if kinryo_el:
-        raw = kinryo_el.get_text(" ", strip=True)
-        m = re.search(r"\d{2}(?:\.\d)?", raw)
-        if m:
-            val = float(m.group(0))
-            if 45.0 <= val <= 65.0:
-                return f"{val:.1f}"
+    if not kinryo_el:
+        return ""
+
+    raw = kinryo_el.get_text(" ", strip=True)
+    m = re.search(r"\d{2}(?:\.\d)?", raw)
+    if not m:
+        return ""
+
+    val = float(m.group(0))
+    excluded = {int(x) for x in (waku, umaban) if x.isdigit()}
+    if not (45.0 <= val <= 65.0):
+        return ""
+    if "." not in m.group(0) and int(val) in excluded:
+        return ""
+    return f"{val:.1f}"
+
 
     excluded = {int(x) for x in (waku, umaban) if x.isdigit()}
     decimal_candidates = []
