@@ -105,10 +105,21 @@ st.markdown(
     .unified-head { background: #e9f1ec; color: #0f3d2e; font-weight: 700; font-size: 0.83rem; padding: 7px 6px; border-bottom: 2px solid #cbd5e1; border-radius: 6px 6px 0 0; white-space: nowrap; }
     .unified-row { padding: 4px 6px; border-bottom: 1px solid #e2e8f0; border-radius: 4px; min-height: 38px; display: flex; align-items: center; }
     .unified-cell-txt { font-size: 0.86rem; color: #1e293b; }
-    .kawada-hero { background: linear-gradient(135deg, #111827 0%, #1f2937 50%, #7c2d12 100%); border: 2px solid #f59e0b; border-radius: 16px; padding: 18px 24px; margin-bottom: 16px; display: flex; align-items: center; gap: 22px; color: #ffffff; }
+    .kawada-hero { background: linear-gradient(135deg, #111827 0%, #1f2937 50%, #7c2d12 100%); border: 2px solid #f59e0b; border-radius: 16px; padding: 18px 24px; margin-bottom: 16px; display: flex; align-items: center; gap: 22px; color: #ffffff; box-shadow: 0 6px 18px rgba(0,0,0,0.18); }
     .kawada-avatar { width: 110px; height: 110px; border-radius: 50%; border: 3px solid #f59e0b; object-fit: cover; background: radial-gradient(circle at 30% 30%, #fbbf24, #b45309); display: flex; align-items: center; justify-content: center; font-size: 3.2rem; flex-shrink: 0; }
     .kawada-tag { background: #f59e0b; color: #111827; font-weight: 800; font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; display: inline-block; margin-bottom: 6px; }
     .kawada-name { font-size: 1.55rem; font-weight: 900; letter-spacing: 0.06em; color: #fef3c7; }
+    .kawada-quote { font-size: 0.92rem; color: #fde68a; margin-top: 6px; font-style: italic; }
+    .face-box { background: #ffffff; border-radius: 18px; padding: 14px; display: flex; align-items: center; justify-content: center; min-height: 360px; box-shadow: 0 6px 18px rgba(0,0,0,0.08); }
+    .face-box img { width: 100%; max-height: 350px; object-fit: contain; border-radius: 12px; }
+    .face-emoji-big { font-size: 11rem; line-height: 1.1; user-select: none; }
+    .gauge-panel { border-radius: 18px; padding: 24px 28px; min-height: 360px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 6px 18px rgba(0,0,0,0.1); }
+    .gauge-body-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 8px; }
+    .gauge-info-col { flex: 1; }
+    .anger-mood-badge { display: inline-block; width: fit-content; padding: 6px 18px; border-radius: 999px; font-weight: 900; font-size: 1.05rem; letter-spacing: 0.06em; margin-bottom: 10px; }
+    .anger-title { font-size: 2rem; font-weight: 900; margin: 4px 0 12px 0; letter-spacing: 0.03em; }
+    .anger-meter-wrap-v { width: 64px; height: 230px; background: rgba(15, 23, 42, 0.85); border-radius: 999px; padding: 6px; border: 2px solid rgba(255, 255, 255, 0.38); display: flex; flex-direction: column; justify-content: flex-end; align-items: center; flex-shrink: 0; }
+    .anger-meter-fill-v { width: 100%; border-radius: 999px; transition: height 0.4s ease; }
     div[data-testid="stMetric"] { background-color: #ffffff; border: 1px solid #dce6e0; border-top: 3px solid #1b5e43; padding: 10px 12px; border-radius: 10px; }
     .stTabs [data-baseweb="tab-list"] { gap: 6px; background-color: #e6eee9; padding: 6px; border-radius: 10px; }
     .stTabs [data-baseweb="tab"] { border-radius: 8px; padding: 8px 16px; font-weight: 700; color: #1e3a2f; }
@@ -273,6 +284,25 @@ def get_banner_horse_html() -> str:
 def get_kawada_image_html() -> str:
     img = find_image_base64("kawada")
     return f'<img src="data:image/{img[0]};base64,{img[1]}" class="kawada-avatar" />' if img else '<div class="kawada-avatar">🏇🔥</div>'
+
+
+def get_face_display_html(streak: int) -> str:
+    if streak >= 5:
+        stems = ["kawada_angry", "kawada"]
+        fallback = "😡"
+    elif streak >= 3:
+        stems = ["kawada_neutral", "kawada"]
+        fallback = "😐"
+    else:
+        stems = ["kawada_smile", "kawada"]
+        fallback = "😄"
+
+    for s in stems:
+        img = find_image_base64(s)
+        if img:
+            ext, b64 = img
+            return f'<img src="data:image/{ext};base64,{b64}" />'
+    return f'<div class="face-emoji-big">{fallback}</div>'
 
 
 def calc_jockey_winless_streak(j_df: pd.DataFrame) -> int:
@@ -535,7 +565,7 @@ def compute_race_level_metrics(data: pd.DataFrame, payouts_store: dict) -> pd.Da
             "勝ち馬オッズ": win_odds,
             "単勝10倍超": 1.0 if (pd.notna(win_odds) and win_odds > 10.0) else 0.0,
             "3倍以下3着内": 1.0 if has_le3_in_top3 else 0.0,
-            "3連複オッズ": sanren_odds,
+            "三連複オッズ": sanren_odds,
             "評価": label,
         })
     return pd.DataFrame(records)
@@ -552,7 +582,7 @@ def summarize_venue_surface_races(data: pd.DataFrame, payouts_store: dict, min_r
             勝ち馬平均オッズ=("勝ち馬オッズ", "mean"),
             単勝10倍超率=("単勝10倍超", "mean"),
             オッズ3倍以下3着内率=("3倍以下3着内", "mean"),
-            三連複オッズ=("3連複オッズ", "median"),
+            三連複オッズ=("三連複オッズ", "median"),
             欲張らない件数=("評価", lambda s: int((s == "欲張らない").sum())),
             人気馬で流そう件数=("評価", lambda s: int((s == "人気馬で流そう").sum())),
             夢を見よう件数=("評価", lambda s: int((s == "夢を見よう").sum())),
@@ -566,7 +596,6 @@ def summarize_venue_surface_races(data: pd.DataFrame, payouts_store: dict, min_r
     grouped["単勝10倍超率(%)"] = (grouped["単勝10倍超率"] * 100).round(1)
     grouped["3倍以下3着内率(%)"] = (grouped["オッズ3倍以下3着内率"] * 100).round(1)
     grouped["3連複オッズ"] = grouped["三連複オッズ"].round(1)
-
 
     def _eval_label(r):
         scores = {"欲張らない": r["欲張らない件数"], "人気馬で流そう": r["人気馬で流そう件数"], "夢を見よう": r["夢を見よう件数"]}
@@ -922,7 +951,6 @@ elif selected_main_page == "もし買っていたら...":
                     unsafe_allow_html=True,
                 )
 
-                # 10分ごと取得オッズの最新情報と履歴
                 snapshots = get_race_odds_snapshots(odds_history_store, r_id)
                 latest_odds_map: dict[str, str] = {}
                 prev_odds_map: dict[str, str] = {}
@@ -1118,10 +1146,172 @@ elif selected_main_page == "もし買っていたら...":
             board["回収率(%)"] = (board["総回収額"] / board["総投資額"] * 100).round(1)
             st.dataframe(board.sort_values(["回収率(%)", "収支(円)"], ascending=[False, False]).reset_index(drop=True), width="stretch", hide_index=True)
 
+# ==============================================================================
+# ページ：今週の川田さん（名称未設定.txt から復元）
+# ==============================================================================
 elif selected_main_page == "今週の川田さん":
-    st.markdown(f'<div class="kawada-hero">{get_kawada_image_html()}<div><div class="kawada-tag">JOCKEY KING</div><div class="kawada-name">川田 将雅 データルーム</div></div></div>', unsafe_allow_html=True)
+    avatar_html = get_kawada_image_html()
+    st.markdown(
+        f"""
+        <div class="kawada-hero">
+            {avatar_html}
+            <div>
+                <div class="kawada-tag">JOCKEY KING</div>
+                <div class="kawada-name">川田 将雅（Yuga Kawada） のデータルーム</div>
+                <div class="kawada-quote">「馬の力を信じ、ただ真っ直ぐ勝利へ導くのみ」 — 今週も川田から目が離せない</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     kawada_df = df[df["騎手名"].str.contains("川田", na=False)] if not df.empty else pd.DataFrame()
-    streak = calc_jockey_winless_streak(kawada_df) if not kawada_df.empty else 0
-    st.metric("連続未勝利", f"{streak} 戦")
-    if not kawada_df.empty:
-        st.dataframe(summarize_group(kawada_df, ["競馬場"]), width="stretch", hide_index=True)
+
+    sub_up_k, sub_cond_k, sub_anger_k = st.tabs([
+        "今週の騎乗予定",
+        "川田将雅 条件別成績",
+        "川田の怒りゲージ",
+    ])
+
+    with sub_up_k:
+        st.caption("枠順発表後に `python3 fetch_race.py` のモード3を実行すると、今週の川田騎手の騎乗予定が一括で入ります。")
+        if upcoming_df.empty:
+            st.info("出馬表データ（upcoming_entries.csv）がまだありません。")
+        else:
+            kawada_up = upcoming_df[upcoming_df["騎手名"].str.contains("川田", na=False)]
+            if kawada_up.empty:
+                st.info("現在登録されている出馬表の中に川田騎手の騎乗予定がありません。")
+            else:
+                render_table_with_rank_borders(
+                    kawada_up,
+                    [
+                        ("開催日", "開催日"),
+                        ("競馬場", "競馬場"),
+                        ("レース名", "レース名"),
+                        ("グレード", "グレード"),
+                        ("芝/ダ", "芝ダート"),
+                        ("距離", "距離"),
+                        ("枠", "枠番"),
+                        ("馬番", "馬番"),
+                        ("馬名", "馬名"),
+                        ("性齢", "性齢"),
+                        ("斤量", "斤量"),
+                        ("調教師", "調教師"),
+                        ("父", "父"),
+                        ("母父", "母父"),
+                    ],
+                )
+
+    with sub_cond_k:
+        if kawada_df.empty:
+            st.info("保存されている過去データに川田騎手の騎乗記録がまだありません。")
+        else:
+            k_start_d, k_end_d = render_period_filter(kawada_df, "kawada_period")
+            kawada_period_df = filter_by_date_range(kawada_df, k_start_d, k_end_d)
+
+            if kawada_period_df.empty:
+                st.info("指定した時期に該当する川田騎手の騎乗データがありません。")
+            else:
+                valid_k = kawada_period_df.dropna(subset=["着順"])
+                tot_k = len(valid_k)
+                wk = valid_k["1着"].sum()
+                pk = valid_k["3着内"].sum()
+                reck = valid_k["単勝払戻"].sum() / tot_k * 100 if tot_k else 0.0
+
+                km1, km2, km3, km4 = st.columns(4)
+                km1.metric("騎乗数（対象期間内）", f"{tot_k} 戦")
+                km2.metric("勝率", f"{wk / tot_k * 100:.1f}%" if tot_k else "-")
+                km3.metric("複勝率（3着内）", f"{pk / tot_k * 100:.1f}%" if tot_k else "-")
+                km4.metric("単勝回収率", f"{reck:.1f}%" if tot_k else "-")
+
+                kv_df = summarize_group(kawada_period_df, ["競馬場"]).sort_values("勝率(%)", ascending=False)
+                kd_df = summarize_group(kawada_period_df, ["芝ダート", "距離"]).sort_values(["芝ダート", "距離"])
+
+                kt1, kt2 = st.columns(2)
+                with kt1:
+                    st.markdown('<div class="section-title">競馬場別の成績</div>', unsafe_allow_html=True)
+                    st.dataframe(kv_df, width="stretch", height=300, hide_index=True)
+                with kt2:
+                    st.markdown('<div class="section-title">コース・距離別の成績</div>', unsafe_allow_html=True)
+                    st.dataframe(kd_df, width="stretch", height=300, hide_index=True)
+
+                st.markdown('<div class="section-title">川田将雅 成績一覧</div>', unsafe_allow_html=True)
+                k_simple = kawada_period_df.sort_values("開催日", ascending=False).copy()
+                k_simple["馬名表示"] = np.where(
+                    k_simple["性齢"] != "",
+                    k_simple["馬名"] + "（" + k_simple["性齢"] + "）",
+                    k_simple["馬名"],
+                )
+                render_table_with_rank_borders(
+                    k_simple,
+                    [
+                        ("開催日", "開催日"),
+                        ("競馬場", "競馬場"),
+                        ("レース名", "レース名"),
+                        ("芝/ダ", "芝ダート"),
+                        ("距離", "距離"),
+                        ("馬場", "馬場状態"),
+                        ("着順", "着順表示"),
+                        ("人気", "人気"),
+                        ("単勝オッズ", "単勝オッズ"),
+                        ("馬名（性齢）", "馬名表示"),
+                        ("上がり3F", "上がり3F"),
+                    ],
+                )
+
+    with sub_anger_k:
+        streak = calc_jockey_winless_streak(kawada_df) if not kawada_df.empty else 0
+        pct = min(streak, 5) * 20
+        face_html = get_face_display_html(streak)
+
+        if streak >= 5:
+            panel_bg = "linear-gradient(135deg, #450a0a 0%, #991b1b 100%)"
+            border_col = "#ef4444"
+            text_col = "#ffffff"
+            badge_bg = "#fef08a"
+            badge_fg = "#991b1b"
+            mood_label = "怒り"
+            headline = "怒りの川田"
+            fill_grad = "linear-gradient(0deg, #f97316, #ef4444, #ff0000)"
+        elif streak >= 3:
+            panel_bg = "linear-gradient(135deg, #1e293b 0%, #334155 100%)"
+            border_col = "#cbd5e1"
+            text_col = "#f8fafc"
+            badge_bg = "#e2e8f0"
+            badge_fg = "#0f172a"
+            mood_label = "真顔"
+            headline = "顔から笑顔が消えた"
+            fill_grad = "linear-gradient(0deg, #eab308, #f97316)"
+        else:
+            panel_bg = "linear-gradient(135deg, #064e3b 0%, #047857 100%)"
+            border_col = "#34d399"
+            text_col = "#ffffff"
+            badge_bg = "#fef3c7"
+            badge_fg = "#065f46"
+            mood_label = "ニコニコ"
+            headline = "調子がいいぞ！"
+            fill_grad = "linear-gradient(0deg, #34d399, #a3e635)"
+
+        left_face, right_gauge = st.columns([1, 1.4])
+        with left_face:
+            st.markdown(
+                f'<div class="face-box" style="border:3px solid {border_col};">{face_html}</div>',
+                unsafe_allow_html=True,
+            )
+        with right_gauge:
+            st.markdown(
+                f"""
+                <div class="gauge-panel" style="background:{panel_bg}; border:3px solid {border_col}; color:{text_col};">
+                    <div class="anger-mood-badge" style="background:{badge_bg}; color:{badge_fg};">{mood_label}</div>
+                    <div class="gauge-body-row">
+                        <div class="gauge-info-col">
+                            <div class="anger-title">{headline}</div>
+                        </div>
+                        <div class="anger-meter-wrap-v">
+                            <div class="anger-meter-fill-v" style="height:{pct}%; background:{fill_grad};"></div>
+                        </div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
