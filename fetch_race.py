@@ -320,7 +320,7 @@ def fetch_and_save(
     print(f"結果取得中: {url}")
     if pedigree_cache is None:
         pedigree_cache = load_pedigree_cache()
-            past_kinryo_map: dict[str, str] = {}
+        past_kinryo_map: dict[str, str] = {}
     if CSV_PATH.exists():
         try:
             hist_df = pd.read_csv(CSV_PATH, dtype=str).fillna("")
