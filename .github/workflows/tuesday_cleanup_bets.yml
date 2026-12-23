@@ -1,0 +1,97 @@
+name: Tuesday Cleanup Finished Races
+
+on:
+  schedule:
+    # 毎週火曜 09:00 JST（UTC 00:00）
+    - cron: "0 0 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup-finished-races:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install pandas
+
+      - name: Remove finished races from upcoming_entries.csv
+        run: |
+          python - <<'EOF'
+          import json
+          from datetime import datetime, timedelta
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          import pandas as pd
+
+          jst = ZoneInfo("Asia/Tokyo")
+          today = datetime.now(jst).date()
+          # 前日（月曜）以前を終了済みとみなす基準日
+          cutoff = today - timedelta(days=1)
+
+          results_path = Path("race_data.csv")
+          payouts_path = Path("payouts.json")
+          upcoming_path = Path("upcoming_entries.csv")
+
+          settled_ids = set()
+          if payouts_path.exists():
+              payouts = json.loads(payouts_path.read_text(encoding="utf-8"))
+              if isinstance(payouts, dict):
+                  for rid, rec in payouts.items():
+                      if isinstance(rec, dict) and rec.get("payouts"):
+                          settled_ids.add(str(rid).strip())
+
+          settled_dates = set()
+          if results_path.exists():
+              res_df = pd.read_csv(results_path, dtype=str).fillna("")
+              if {"race_id", "着順"}.issubset(res_df.columns):
+                  has_rank = res_df[res_df["着順"].str.strip() != ""]
+                  settled_ids.update(has_rank["race_id"].str.strip().tolist())
+              if "開催日" in res_df.columns:
+                  settled_dates.update(res_df["開催日"].str.strip().tolist())
+
+          if not upcoming_path.exists():
+              print("upcoming_entries.csv が見つかりません。")
+              raise SystemExit(0)
+
+          up_df = pd.read_csv(upcoming_path, dtype=str).fillna("")
+          if up_df.empty:
+              print("upcoming_entries.csv は空です。")
+              raise SystemExit(0)
+
+          def is_finished(row) -> bool:
+              rid = str(row.get("race_id", "")).strip()
+              rdate = str(row.get("開催日", "")).strip()
+              if rid and rid in settled_ids:
+                  return True
+              if rdate and rdate in settled_dates:
+                  return True
+              try:
+                  d = datetime.strptime(rdate, "%Y-%m-%d").date()
+                  return d <= cutoff
+              except Exception:
+                  return False
+
+          mask_finished = up_df.apply(is_finished, axis=1)
+          removed_count = int(mask_finished.sum())
+          kept_df = up_df[~mask_finished].copy()
+          kept_df.to_csv(upcoming_path, index=False, encoding="utf-8")
+          print(f"削除した行数: {removed_count} / 残り: {len(kept_df)}")
+          EOF
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add upcoming_entries.csv
+          git diff --staged --quiet || git commit -m "chore: remove finished races from upcoming entries on Tuesday"
+          git push
