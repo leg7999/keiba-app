@@ -31,6 +31,9 @@ jobs:
           TZ: Asia/Tokyo
         run: python auto_fetch.py
 
+      - name: Backfill pedigrees
+        run: python fetch_race.py backfill
+
       - name: Commit and push updated data
         run: |
           git config user.name "github-actions[bot]"
