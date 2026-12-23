@@ -29,9 +29,13 @@ UPCOMING_COLUMNS = [
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    )
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+    "Referer": "https://race.netkeiba.com/",
 }
+
 
 VENUE_MAP = {
     "01": "札幌", "02": "函館", "03": "福島", "04": "新潟", "05": "東京",
@@ -316,36 +320,40 @@ def fetch_and_save(
     pedigree_cache: dict | None = None,
 ) -> int:
     race_id = extract_race_id(url_or_id)
-    url = f"https://db.netkeiba.com/race/{race_id}/"
-    print(f"結果取得中: {url}")
     if pedigree_cache is None:
         pedigree_cache = load_pedigree_cache()
-        past_kinryo_map: dict[str, str] = {}
-    if CSV_PATH.exists():
-        try:
-            hist_df = pd.read_csv(CSV_PATH, dtype=str).fillna("")
-            if {"馬名", "斤量"}.issubset(hist_df.columns):
-                sort_cols = [c for c in ["開催日", "race_id"] if c in hist_df.columns]
-                if sort_cols:
-                    hist_df = hist_df.sort_values(sort_cols, ascending=True)
-                for _, hr in hist_df.iterrows():
-                    h_name = hr["馬名"].strip()
-                    k_val = _parse_kinryo_text_fallback = hr["斤量"].strip()
-                    m_k = re.search(r"\d{2}(?:\.\d)?", k_val)
-                    if h_name and m_k:
-                        v_k = float(m_k.group(0))
-                        if 45.0 <= v_k <= 65.0:
-                            past_kinryo_map[h_name] = f"{v_k:.1f}"
-        except Exception:
-            past_kinryo_map = {}
 
-    soup = fetch_html(url)
+    urls_to_try = [
+        f"https://db.netkeiba.com/race/{race_id}/",
+        f"https://race.netkeiba.com/race/result.html?race_id={race_id}",
+    ]
+
+    soup = None
+    used_url = ""
+    last_err = None
+    for url in urls_to_try:
+        try:
+            print(f"結果取得中: {url}")
+            soup = fetch_html(url)
+            used_url = url
+            break
+        except Exception as e:
+            print(f"取得失敗 ({url}): {e}")
+            last_err = e
+
+    if soup is None:
+        raise RuntimeError(f"すべてのURLから結果取得に失敗しました: {last_err}")
+
     meta = parse_race_meta(soup, race_id)
     payouts = parse_payouts(soup)
     save_payouts(race_id, meta, payouts)
-    rows = parse_results(soup, meta, url, pedigree_cache, fetch_pedigree_flag=fetch_pedigree_flag)
+    rows = parse_results(
+        soup, meta, used_url, pedigree_cache, fetch_pedigree_flag=fetch_pedigree_flag
+    )
     added = append_to_csv(rows)
-    print(f"完了: {meta.get('レース名') or race_id}（{len(rows)}頭 / 払戻{len(payouts)}券種 / {added}件新規）")
+    print(
+        f"完了: {meta.get('レース名') or race_id}（{len(rows)}頭 / 払戻{len(payouts)}券種 / {added}件新規）"
+    )
     return added
 
 
