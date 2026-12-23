@@ -642,6 +642,76 @@ def fetch_kawada_upcoming(fetch_pedigree_flag: bool = False) -> None:
             fetch_upcoming_entries(rid, fetch_pedigree_flag=fetch_pedigree_flag)
         except Exception as e:
             print(f"スキップ（{rid}）: {e}")
+def fill_missing_pedigrees_online(max_horses: int = 20) -> None:
+    """CSV内で父/母父が空欄の馬を抽出し、netkeibaから再取得してキャッシュとCSVへ蓄積する"""
+    cache = load_pedigree_cache()
+    backfill_pedigree_to_csv(cache)
+
+    # race_data.csv / upcoming_entries.csv から血統欠損のある (race_id, 馬名) を収集
+    missing_by_race: dict[str, set[str]] = {}
+    for path in [CSV_PATH, UPCOMING_PATH]:
+        if not path.exists():
+            continue
+        df = pd.read_csv(path, dtype=str).fillna("")
+        if not {"race_id", "馬名", "父", "母父"}.issubset(df.columns):
+            continue
+        for _, r in df.iterrows():
+            rid = r["race_id"].strip()
+            name = r["馬名"].strip()
+            sire = r["父"].strip()
+            bms = r["母父"].strip()
+            c_sire, c_bms = cache.get(name, ("", ""))
+            eff_sire = sire or c_sire
+            eff_bms = bms or c_bms
+            if rid and name and (not eff_sire or not eff_bms):
+                missing_by_race.setdefault(rid, set()).add(name)
+
+    if not missing_by_race:
+        print("欠損している血統データはありません。")
+        save_pedigree_json(cache)
+        return
+
+    fetched_count = 0
+    for rid, target_names in missing_by_race.items():
+        if fetched_count >= max_horses:
+            break
+        urls = [
+            f"https://db.netkeiba.com/race/{rid}/",
+            f"https://race.netkeiba.com/race/result.html?race_id={rid}",
+            f"https://race.netkeiba.com/race/shutuba.html?race_id={rid}",
+        ]
+        horse_links: dict[str, str] = {}
+        for u in urls:
+            try:
+                soup = fetch_html(u)
+                for a in soup.select("a[href*='/horse/']"):
+                    nm = a.get_text(strip=True)
+                    href = a.get("href", "")
+                    if nm in target_names and href and nm not in horse_links:
+                        horse_links[nm] = urljoin(u, href)
+                if horse_links:
+                    break
+            except Exception as e:
+                print(f"  レースページ取得スキップ ({u}): {e}")
+
+        for name in sorted(target_names):
+            if fetched_count >= max_horses:
+                break
+            h_url = horse_links.get(name)
+            if not h_url:
+                continue
+            print(f"  血統再取得中 ({fetched_count + 1}/{max_horses}): {name}")
+            prev_s, prev_b = cache.get(name, ("", ""))
+            new_s, new_b = fetch_pedigree(h_url)
+            sire = new_s or prev_s
+            bms = new_b or prev_b
+            if sire or bms:
+                cache[name] = (sire, bms)
+            fetched_count += 1
+
+    save_pedigree_json(cache)
+    backfill_pedigree_to_csv(cache)
+    print(f"血統再取得・反映完了（今回試行: {fetched_count}頭）")
 
 
 if __name__ == "__main__":
@@ -652,6 +722,7 @@ if __name__ == "__main__":
         targets = [a for a in args[1:] if not a.startswith("--")]
 
         if cli_mode == "backfill":
+            fill_missing_pedigrees_online(max_horses=20)
             cache = load_pedigree_cache()
             backfill_pedigree_to_csv(cache)
             save_pedigree_json(cache)
