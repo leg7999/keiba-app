@@ -1127,6 +1127,44 @@ elif selected_main_page == "もし買っていたら...":
             s1.metric("確定分 投資合計", f"{settled_stake:,}円")
             s2.metric("確定分 回収合計", f"{settled_return:,}円")
             s3.metric("確定分 回収率", f"{settled_return / settled_stake * 100:.1f}%" if settled_stake else "-")
+            
+            st.markdown("---")
+            default_reset_name = st.session_state.get("shared_player_name", "自分")
+            rst_c1, rst_c2 = st.columns(2)
+            with rst_c1:
+                my_target = st.text_input(
+                    "リセット対象のプレイヤー名（自分の名前）",
+                    value=default_reset_name,
+                    key="reset_my_name",
+                )
+                if st.button("自分の登録データのみリセットする"):
+                    target_clean = my_target.strip()
+                    remaining = [
+                        b for b in bet_list
+                        if b.get("player", "").strip() != target_clean
+                    ]
+                    deleted_cnt = len(bet_list) - len(remaining)
+                    if deleted_cnt == 0:
+                        st.warning(f"「{target_clean}」さんの登録データが見つかりませんでした。")
+                    else:
+                        save_json(BETS_PATH, {"bets": remaining})
+                        st.success(f"「{target_clean}」さんの登録データ（{deleted_cnt}件）を削除しました。")
+                        st.rerun()
+
+            with rst_c2:
+                owner_pw = st.text_input(
+                    "オーナー専用：全員分の全削除パスワード",
+                    type="password",
+                    key="owner_reset_pw",
+                )
+                if st.button("全員の登録データをすべて削除（オーナー専用）"):
+                    if owner_pw == OWNER_PASSWORD:
+                        save_json(BETS_PATH, {"bets": []})
+                        st.success("全員分の登録データをすべて削除しました。")
+                        st.rerun()
+                    else:
+                        st.error("オーナーパスワードが違います。")
+
 
     with sub_rank:
         bet_list = bets_store.get("bets", [])
