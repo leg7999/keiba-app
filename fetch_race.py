@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 CSV_PATH = Path("race_data.csv")
 UPCOMING_PATH = Path("upcoming_entries.csv")
 PAYOUTS_PATH = Path("payouts.json")
+PEDIGREE_CACHE_PATH = Path("pedigree_cache.json")
 JST = ZoneInfo("Asia/Tokyo")
 
 COLUMNS = [
@@ -35,7 +36,6 @@ HEADERS = {
     "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
     "Referer": "https://race.netkeiba.com/",
 }
-
 
 VENUE_MAP = {
     "01": "札幌", "02": "函館", "03": "福島", "04": "新潟", "05": "東京",
@@ -71,8 +71,45 @@ def fetch_html(url: str, params: dict | None = None) -> BeautifulSoup:
     return BeautifulSoup(res.text, "lxml")
 
 
+def load_pedigree_json() -> dict[str, dict[str, str]]:
+    if not PEDIGREE_CACHE_PATH.exists():
+        return {}
+    try:
+        data = json.loads(PEDIGREE_CACHE_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_pedigree_json(cache: dict[str, tuple[str, str]]) -> None:
+    store = load_pedigree_json()
+    for name, pair in cache.items():
+        if not name:
+            continue
+        sire, bms = pair if isinstance(pair, (list, tuple)) and len(pair) == 2 else ("", "")
+        prev = store.get(name, {}) if isinstance(store.get(name), dict) else {}
+        merged_sire = (str(sire).strip() or str(prev.get("父", "")).strip())
+        merged_bms = (str(bms).strip() or str(prev.get("母父", "")).strip())
+        if merged_sire or merged_bms:
+            store[name] = {"父": merged_sire, "母父": merged_bms}
+    PEDIGREE_CACHE_PATH.write_text(
+        json.dumps(store, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
 def load_pedigree_cache() -> dict[str, tuple[str, str]]:
     cache: dict[str, tuple[str, str]] = {}
+
+    # 1. pedigree_cache.json から読み込み
+    for name, rec in load_pedigree_json().items():
+        if not name or not isinstance(rec, dict):
+            continue
+        sire = str(rec.get("父", "")).strip()
+        bms = str(rec.get("母父", "")).strip()
+        if sire or bms:
+            cache[name] = (sire, bms)
+
+    # 2. CSV から補完マージ
     for path in [CSV_PATH, UPCOMING_PATH]:
         if not path.exists():
             continue
@@ -90,6 +127,7 @@ def load_pedigree_cache() -> dict[str, tuple[str, str]]:
             merged_bms = bms or prev_bms
             if merged_sire or merged_bms:
                 cache[name] = (merged_sire, merged_bms)
+
     return cache
 
 
@@ -118,7 +156,6 @@ def backfill_pedigree_to_csv(cache: dict[str, tuple[str, str]]) -> None:
             df.to_csv(path, index=False, encoding="utf-8")
 
 
-
 def _clean_pedigree_name(text: str) -> str:
     cleaned = re.sub(r"[（(].*?[）)]", "", text or "").strip()
     parts = cleaned.split()
@@ -142,7 +179,9 @@ def fetch_pedigree(horse_url: str) -> tuple[str, str]:
             soup = fetch_html(u)
             if soup and soup.select_one("table.blood_table"):
                 break
-        except Exception:
+            print(f"  血統テーブル未検出 ({u})")
+        except Exception as e:
+            print(f"  血統取得失敗 ({u}): {e}")
             soup = None
 
     if not soup:
@@ -156,13 +195,11 @@ def fetch_pedigree(horse_url: str) -> tuple[str, str]:
     sire = ""
     bms = ""
 
-    # 1行目（父系）の先頭tdを父、母系ブロック（後半）の母父候補を順に探索
     if rows:
         first_td = rows[0].select_one("td")
         if first_td:
             sire = _clean_pedigree_name(first_td.get_text(" ", strip=True))
 
-    # netkeibaの5代血統表で母父は通常 rowspan を持つtdに入るため、リンク優先で探索
     candidate_indices = [16, 15, 17, 14, 18]
     for idx in candidate_indices:
         if idx < len(rows):
@@ -182,7 +219,6 @@ def fetch_pedigree(horse_url: str) -> tuple[str, str]:
             bms = _clean_pedigree_name(tds[1].get_text(" ", strip=True))
 
     return sire, bms
-
 
 
 def parse_race_meta(soup: BeautifulSoup, race_id: str) -> dict:
@@ -346,7 +382,6 @@ def parse_results(
                 bms = new_bms or bms
                 pedigree_cache[horse_name] = (sire, bms)
 
-
         row = {
             **meta,
             "着順": get_by_header("着順"),
@@ -432,13 +467,13 @@ def fetch_and_save(
     rows = parse_results(
         soup, meta, used_url, pedigree_cache, fetch_pedigree_flag=fetch_pedigree_flag
     )
-       added = append_to_csv(rows)
+    added = append_to_csv(rows)
+    save_pedigree_json(pedigree_cache)
     backfill_pedigree_to_csv(pedigree_cache)
     print(
         f"完了: {meta.get('レース名') or race_id}（{len(rows)}頭 / 払戻{len(payouts)}券種 / {added}件新規）"
     )
     return added
-
 
 
 def extract_kinryo_from_row(
@@ -467,21 +502,18 @@ def extract_kinryo_from_row(
             return ""
         return f"{val:.1f}"
 
-    # 1. クラス指定がある場合（念のため）
     kinryo_el = tr.select_one("td.Kinryo, td[class*='Kinryo']")
     if kinryo_el:
         parsed = _parse_kinryo_text(kinryo_el.get_text(" ", strip=True), allow_int_if_not_excluded=True)
         if parsed:
             return parsed
 
-    # 2. 実測構造どおり td[5]（Barei の次・Jockey の前）を優先
     td_els = tr.select("td")
     if len(td_els) >= 6:
         parsed = _parse_kinryo_text(td_els[5].get_text(" ", strip=True), allow_int_if_not_excluded=True)
         if parsed:
             return parsed
 
-    # 3. 行内の小数点付き斤量候補
     for txt in row_text_items:
         s = txt.strip()
         if re.fullmatch(r"\d{2}\.\d", s):
@@ -489,13 +521,10 @@ def extract_kinryo_from_row(
             if parsed:
                 return parsed
 
-    # 4. 過去成績の直近斤量で補完
     if past_kinryo_map and horse_name in past_kinryo_map:
         return past_kinryo_map[horse_name]
 
     return ""
-
-
 
 
 def fetch_upcoming_entries(url_or_id: str, fetch_pedigree_flag: bool = False) -> int:
@@ -584,6 +613,8 @@ def fetch_upcoming_entries(url_or_id: str, fetch_pedigree_flag: bool = False) ->
 
     combined = filter_active_upcoming_df(combined)
     combined.to_csv(UPCOMING_PATH, index=False, encoding="utf-8")
+    save_pedigree_json(pedigree_cache)
+    backfill_pedigree_to_csv(pedigree_cache)
     print(f"完了: {meta.get('レース名') or race_id} の出馬表 {len(entries)}頭を保存しました。")
     return len(entries)
 
@@ -620,7 +651,12 @@ if __name__ == "__main__":
         flags = {a for a in args[1:] if a.startswith("--")}
         targets = [a for a in args[1:] if not a.startswith("--")]
 
-        if cli_mode in ("kawada", "3"):
+        if cli_mode == "backfill":
+            cache = load_pedigree_cache()
+            backfill_pedigree_to_csv(cache)
+            save_pedigree_json(cache)
+            print("血統キャッシュの反映が完了しました。")
+        elif cli_mode in ("kawada", "3"):
             fetch_kawada_upcoming(fetch_pedigree_flag=("--pedigree" in flags))
         elif cli_mode in ("entries", "2"):
             ped_flag = "--pedigree" in flags
