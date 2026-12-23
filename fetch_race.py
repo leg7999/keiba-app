@@ -72,38 +72,117 @@ def fetch_html(url: str, params: dict | None = None) -> BeautifulSoup:
 
 
 def load_pedigree_cache() -> dict[str, tuple[str, str]]:
-    cache = {}
+    cache: dict[str, tuple[str, str]] = {}
     for path in [CSV_PATH, UPCOMING_PATH]:
         if not path.exists():
             continue
         df = pd.read_csv(path, dtype=str).fillna("")
-        if {"馬名", "父", "母父"}.issubset(df.columns):
-            for _, r in df.iterrows():
-                name = r["馬名"].strip()
-                sire = r["父"].strip()
-                bms = r["母父"].strip()
-                if name and (sire or bms):
-                    cache[name] = (sire, bms)
+        if not {"馬名", "父", "母父"}.issubset(df.columns):
+            continue
+        for _, r in df.iterrows():
+            name = r["馬名"].strip()
+            sire = r["父"].strip()
+            bms = r["母父"].strip()
+            if not name:
+                continue
+            prev_sire, prev_bms = cache.get(name, ("", ""))
+            merged_sire = sire or prev_sire
+            merged_bms = bms or prev_bms
+            if merged_sire or merged_bms:
+                cache[name] = (merged_sire, merged_bms)
     return cache
 
 
+def backfill_pedigree_to_csv(cache: dict[str, tuple[str, str]]) -> None:
+    if not cache:
+        return
+    for path in [CSV_PATH, UPCOMING_PATH]:
+        if not path.exists():
+            continue
+        df = pd.read_csv(path, dtype=str).fillna("")
+        if not {"馬名", "父", "母父"}.issubset(df.columns) or df.empty:
+            continue
+        changed = False
+        for idx, r in df.iterrows():
+            name = r["馬名"].strip()
+            if name not in cache:
+                continue
+            c_sire, c_bms = cache[name]
+            if not r["父"].strip() and c_sire:
+                df.at[idx, "父"] = c_sire
+                changed = True
+            if not r["母父"].strip() and c_bms:
+                df.at[idx, "母父"] = c_bms
+                changed = True
+        if changed:
+            df.to_csv(path, index=False, encoding="utf-8")
+
+
+
+def _clean_pedigree_name(text: str) -> str:
+    cleaned = re.sub(r"[（(].*?[）)]", "", text or "").strip()
+    parts = cleaned.split()
+    return parts[0] if parts else ""
+
+
 def fetch_pedigree(horse_url: str) -> tuple[str, str]:
-    soup = fetch_html(horse_url)
+    m = re.search(r"(\d+)", horse_url or "")
+    horse_id = m.group(1) if m else ""
+
+    urls_to_try = [horse_url]
+    if horse_id:
+        urls_to_try.extend([
+            f"https://db.netkeiba.com/horse/{horse_id}/",
+            f"https://db.sp.netkeiba.com/horse/{horse_id}/",
+        ])
+
+    soup = None
+    for u in dict.fromkeys(x for x in urls_to_try if x):
+        try:
+            soup = fetch_html(u)
+            if soup and soup.select_one("table.blood_table"):
+                break
+        except Exception:
+            soup = None
+
+    if not soup:
+        return "", ""
+
     blood_table = soup.select_one("table.blood_table")
     if not blood_table:
         return "", ""
+
     rows = blood_table.select("tr")
     sire = ""
     bms = ""
-    if len(rows) > 0:
+
+    # 1行目（父系）の先頭tdを父、母系ブロック（後半）の母父候補を順に探索
+    if rows:
         first_td = rows[0].select_one("td")
         if first_td:
-            sire = first_td.get_text(" ", strip=True).split()[0]
-    if len(rows) > 16:
+            sire = _clean_pedigree_name(first_td.get_text(" ", strip=True))
+
+    # netkeibaの5代血統表で母父は通常 rowspan を持つtdに入るため、リンク優先で探索
+    candidate_indices = [16, 15, 17, 14, 18]
+    for idx in candidate_indices:
+        if idx < len(rows):
+            tds = rows[idx].select("td")
+            for td in tds:
+                txt = _clean_pedigree_name(td.get_text(" ", strip=True))
+                rowspan = td.get("rowspan")
+                if rowspan and str(rowspan).isdigit() and int(rowspan) >= 4 and txt and txt != sire:
+                    bms = txt
+                    break
+            if bms:
+                break
+
+    if not bms and len(rows) > 16:
         tds = rows[16].select("td")
         if len(tds) >= 2:
-            bms = tds[1].get_text(" ", strip=True).split()[0]
+            bms = _clean_pedigree_name(tds[1].get_text(" ", strip=True))
+
     return sire, bms
+
 
 
 def parse_race_meta(soup: BeautifulSoup, race_id: str) -> dict:
