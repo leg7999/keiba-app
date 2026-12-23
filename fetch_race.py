@@ -143,16 +143,7 @@ def fetch_pedigree(horse_url: str) -> tuple[str, str]:
             if soup and soup.select_one("table.blood_table"):
                 break
         except Exception:
-    for u in dict.fromkeys(x for x in urls_to_try if x):
-        try:
-            soup = fetch_html(u)
-            if soup and soup.select_one("table.blood_table"):
-                break
-            print(f"  血統テーブル未検出 ({u})")
-        except Exception as e:
-            print(f"  血統取得失敗 ({u}): {e}")
             soup = None
-
 
     if not soup:
         return "", ""
