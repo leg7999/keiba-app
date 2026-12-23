@@ -335,14 +335,17 @@ def parse_results(
             continue
 
         sire, bms = pedigree_cache.get(horse_name, ("", ""))
-        if fetch_pedigree_flag and not sire and "馬名" in headers:
+        if fetch_pedigree_flag and (not sire or not bms) and "馬名" in headers:
             horse_idx = headers.index("馬名")
             link = td_els[horse_idx].select_one("a[href*='/horse/']")
             if link and link.get("href"):
                 horse_url = urljoin(base_url, link["href"])
                 print(f"  血統取得中: {horse_name}")
-                sire, bms = fetch_pedigree(horse_url)
+                new_sire, new_bms = fetch_pedigree(horse_url)
+                sire = new_sire or sire
+                bms = new_bms or bms
                 pedigree_cache[horse_name] = (sire, bms)
+
 
         row = {
             **meta,
@@ -429,11 +432,13 @@ def fetch_and_save(
     rows = parse_results(
         soup, meta, used_url, pedigree_cache, fetch_pedigree_flag=fetch_pedigree_flag
     )
-    added = append_to_csv(rows)
+       added = append_to_csv(rows)
+    backfill_pedigree_to_csv(pedigree_cache)
     print(
         f"完了: {meta.get('レース名') or race_id}（{len(rows)}頭 / 払戻{len(payouts)}券種 / {added}件新規）"
     )
     return added
+
 
 
 def extract_kinryo_from_row(
@@ -538,10 +543,12 @@ def fetch_upcoming_entries(url_or_id: str, fetch_pedigree_flag: bool = False) ->
         kinryo = extract_kinryo_from_row(tr, row_text_items, waku, umaban)
 
         sire, bms = pedigree_cache.get(horse_name, ("", ""))
-        if fetch_pedigree_flag and not sire and horse_link and horse_link.get("href"):
+        if fetch_pedigree_flag and (not sire or not bms) and horse_link and horse_link.get("href"):
             horse_url = urljoin(url, horse_link["href"])
             print(f"  血統取得中: {horse_name}")
-            sire, bms = fetch_pedigree(horse_url)
+            new_sire, new_bms = fetch_pedigree(horse_url)
+            sire = new_sire or sire
+            bms = new_bms or bms
             pedigree_cache[horse_name] = (sire, bms)
 
         entries.append({
